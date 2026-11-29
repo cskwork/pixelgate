@@ -1,0 +1,8 @@
+node_modules/
+reports/
+evidence/
+.vercel/
+.DS_Store
+*.log
+.env
+.env.*

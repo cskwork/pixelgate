@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>정산 어드민 대시보드 (검수 데모)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; background: #F5F5F7; color: #1D1D1F; }
+    .wrap { max-width: 1120px; margin: 24px auto; padding: 0 20px; }
+    .card { background: #FFFFFF; border-radius: 16px; padding: 28px; border: 1px solid #E5E5EA; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    h1[data-qa-id="admin-title"] { margin: 0; font-size: 24px; font-weight: 700; word-break: keep-all; }
+    .btn-export[data-qa-id="btn-export"] {
+      height: 48px; padding: 0 20px; border-radius: 10px; border: none;
+      background: #0066CC; color: #FFFFFF; font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+    .summary[data-qa-id="summary-card"] { margin-top: 20px; padding: 21px 24px; border-radius: 12px; background: #F5F5F7; }
+    .filters { margin-top: 16px; display: flex; gap: 8px; }
+    .filters button { height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D1D5DB; background: #FFFFFF; font-size: 15px; cursor: pointer; }
+    .status { margin-top: 14px; font-size: 15px; color: #005BB5; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="head">
+        <h1 data-qa-id="admin-title">월별 정산 관리</h1>
+        <button type="button" class="btn-export" data-qa-id="btn-export" id="btn-export">정산서 내려받기</button>
+      </div>
+      <div class="summary" data-qa-id="summary-card">
+        <div>이번 달 정산 예정액</div>
+        <strong style="font-size:24px;">14,820,000원</strong>
+      </div>
+      <div class="filters">
+        <button type="button" id="btn-pending">미정산 필터</button>
+      </div>
+      <div class="status" id="status"></div>
+    </section>
+  </main>
+  <script>
+    document.getElementById('btn-export').addEventListener('click', () => {
+      document.getElementById('status').textContent = '정산서 내보내기 준비가 완료되었습니다';
+    });
+    document.getElementById('btn-pending').addEventListener('click', () => {
+      document.getElementById('status').textContent = '정산 대기 2건';
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>픽셀게이트 — 1px 오탐 없는 피그마 시안·요구사항·동작 3중 검수</title>
+  <meta name="description" content="피그마 시안, 요구사항, 실제 구현 화면을 로컬에서 3중 대조해 1px 오탐을 거르고 한글 검수 리포트(HTML/PDF)와 AI 수정 지시서·경량 MCP를 1분 안에 생성합니다." />
+  <meta property="og:title" content="픽셀게이트 (PixelGate) — 1px 오탐 없는 피그마 3중 검수" />
+  <meta property="og:description" content="로컬 우선 3중 QA 검수 · 한글 납품 리포트(HTML/PDF) · 클로드 코드/커서 AI 수정 지시서 · 경량 MCP" />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top-bar">
+    <div class="container top-bar-inner">
+      <a class="brand" href="#top" aria-label="픽셀게이트 홈">
+        <span class="brand-badge" aria-hidden="true">PG</span>
+        <span class="brand-name">픽셀게이트</span>
+      </a>
+      <nav class="top-nav" aria-label="주요 섹션">
+        <a href="#sample">샘플 리포트</a>
+        <a href="#install">로컬 설치·MCP</a>
+        <a href="#pricing">요금</a>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="btn-primary btn-compact" data-open-beta="에이전시 · 팀 5석 (월 149,000원 · 얼리버드 50% · 세금계산서)">유료 베타 신청</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow">v0.1.0 공개 · 100% 로컬 실행 · 사내망/localhost 외부 업로드 0건</p>
+        <h1>피그마 시안과 개발 화면의 1px 오탐은 빼고, 진짜 수정할 버그만 1분 안에 뽑습니다</h1>
+        <p class="lead">시안 치수·토큰, 화면설계서 요구사항, 실제 클릭·입력 동작을 로컬 Playwright로 3중 대조해 PM·클라이언트용 한글 검수 리포트(HTML/PDF)와 개발자용 AI 수정 지시서·경량 MCP를 한 번에 생성합니다.</p>
+        <div class="hero-cta">
+          <a class="btn-primary" href="https://github.com/cskwork/pixelgate/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">무료 로컬 코어 다운로드 (v0.1.0)</a>
+          <a class="btn-secondary" href="/samples/commerce-report.html" target="_blank" rel="noopener noreferrer">실제 한글 리포트 새 탭으로 보기</a>
+          <button type="button" class="btn-secondary" data-open-beta="실제 화면 무료 1회 진단 먼저 체험">내 화면 무료 1회 진단 신청</button>
+        </div>
+
+        <dl class="proof-strip" aria-label="커머스 데모 실측 지표">
+          <div class="proof-item">
+            <dt>1px 미세 오탐 자동 제외</dt>
+            <dd class="val-good">4건</dd>
+          </div>
+          <div class="proof-item">
+            <dt>진짜 수정 결함 핀 표시</dt>
+            <dd class="val-danger">8건 (치명 5 · 주요 3)</dd>
+          </div>
+          <div class="proof-item">
+            <dt>4개 해상도·동작 검수 소요</dt>
+            <dd>4.7초</dd>
+          </div>
+          <div class="proof-item">
+            <dt>외부 중계 서버 업로드</dt>
+            <dd class="val-good">0건 (로컬 직접 처리)</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Core Differentiators -->
+    <section class="section section-subtle">
+      <div class="container">
+        <div class="section-head">
+          <h2>기존 Figma MCP + Playwright 조합이 실무에서 막히는 3가지를 해결합니다</h2>
+          <p class="section-desc">단순 코드 변환은 피그마 공식 MCP가 이미 잘합니다. 픽셀게이트는 변환 뒤 남는 20%의 검수·수정 지시 병목에 집중합니다.</p>
+        </div>
+        <div class="three-grid">
+          <article class="feature-card">
+            <h3>1px 오탐 필터 &amp; 한글 줄바꿈 검수</h3>
+            <p>±2px 표준 허용오차와 한글 폰트 보정으로 브라우저 렌더링 잡음을 자동 제외합니다. 375·768·1280·1440px 가로 넘침, <code>keep-all</code> 어절 깨짐, 44px 미만 터치 영역만 추립니다.</p>
+          </article>
+          <article class="feature-card">
+            <h3>시안 + 요구사항 + 동작 3중 대조</h3>
+            <p>픽셀만 비교하면 수량 0 입력 시 오류 문구 누락이나 장바구니 클릭 무반응을 놓칩니다. 한국어 체크리스트를 바로 Playwright 동작 스모크 테스트로 실행합니다.</p>
+          </article>
+          <article class="feature-card">
+            <h3>납품 한글 리포트 + AI 수정 지시서</h3>
+            <p>디자이너·PM은 번호 핀이 찍힌 단일 HTML/PDF 리포트를 바로 공유하고, 개발자는 오탐이 빠진 선택자·토큰 수정 지시서를 클로드 코드·커서에 붙여넣어 끝냅니다.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real Sample Report & AI Fix Prompt -->
+    <section class="section" id="sample">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <h2>실제 생성된 한글 검수 리포트와 AI 수정 지시서</h2>
+            <p class="section-desc">커머스 상품 상세페이지 데모를 픽셀게이트 v0.1.0으로 직접 실행해 뽑은 무수정 산출물입니다.</p>
+          </div>
+          <a class="btn-secondary" href="/samples/commerce-report.html" target="_blank" rel="noopener noreferrer">샘플 리포트 전체 화면 / PDF 인쇄</a>
+        </div>
+
+        <div class="sample-grid">
+          <div class="sample-frame-wrap">
+            <iframe
+              class="sample-frame"
+              src="/samples/commerce-report.html"
+              title="픽셀게이트 실제 생성 한글 검수 리포트 샘플"
+              loading="lazy"
+            ></iframe>
+          </div>
+
+          <aside class="prompt-panel">
+            <div class="panel-head">
+              <h3>함께 생성되는 AI 수정 지시서</h3>
+              <button type="button" class="btn-secondary" id="btn-copy-sample-prompt">프롬프트 복사</button>
+            </div>
+            <p class="quiet-note">1px 오탐 4건은 자동 제외하고, 개발자가 바로 수정할 8건의 선택자·기대 토큰값·실측값만 구조화해 담습니다.</p>
+            <pre class="code-block" id="sample-prompt-code"># 픽셀게이트 AI 수정 지시서
+- 대상 화면: http://127.0.0.1:4173/demo/commerce
+- 기준 시안: 커머스 상품 상세페이지 (피그마 기준 시안 v2.4) (demo://commerce-detail)
+- 허용오차 기준: 표준 권장 (±2px) (1px 미세 오탐 4건은 자동 제외됨)
+- 수정 대상: 총 8건 (치명 5 · 주요 3 · 참고 0)
+
+## 수정 체크리스트
+1. [치명 / 치수·여백 불일치] 장바구니·구매 버튼 그룹
+   - 대상 선택자: `[data-qa-id="cta-group"]` (해상도: 1280px)
+   - 기준값(space/cta-gap): 12px → 현재 실측값: 4px (-8px)
+2. [치명 / 토큰·스타일 불일치] 바로 구매하기 버튼 (Primary CTA)
+   - 대상 선택자: `[data-qa-id="btn-buy"]` (해상도: 1280px)
+   - 기준값(color/accent-primary): #0066CC → 현재 실측값: #6D28D9 (색상 편차 Δ126)
+3. [치명 / 치수·여백 불일치] 쿠폰 적용 버튼
+   - 대상 선택자: `[data-qa-id="btn-coupon"]` (해상도: 1280px)
+   - 기준값(control/height-secondary): 44px → 현재 실측값: 34px (-10px)
+4. [치명 / 요구사항·동작 불일치] [입력] 수량=0 후 바로 구매하기 -&gt; 수량은 1개 이상 입력해 주세요
+   - 기대 오류/안내 문구가 표시되지 않음 (동작 실패)
+5. [치명 / 반응형 레이아웃 깨짐] 모바일 375px 가로 스크롤 넘침 (+69px)
+6. [주요 / 치수·여백 불일치] 상품 제목 fontSize 28px → 24px (typo/title-lg)
+7. [주요 / 한글 타이포그래피] 상품 제목 word-break: break-all → keep-all
+8. [주요 / 접근성·터치 타깃] #qty-input 높이 40px → 최소 44px</pre>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Local Install & Lightweight MCP -->
+    <section class="section section-subtle" id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2>1분 로컬 실행 및 클로드 코드 · 커서 경량 MCP 연동</h2>
+          <p class="section-desc">피그마 토큰 없이도 내장 데모 2종으로 바로 체험할 수 있고, 실파일 검수 시에도 모든 데이터가 내 PC 안에서만 처리됩니다.</p>
+        </div>
+
+        <div class="two-grid">
+          <article class="code-card">
+            <div class="panel-head">
+              <h3>1. 로컬 웹 런처 · CLI 실행</h3>
+              <button type="button" class="btn-secondary" data-copy-target="install-cmd">명령 복사</button>
+            </div>
+            <pre class="code-block" id="install-cmd">git clone https://github.com/cskwork/pixelgate.git
+cd pixelgate
+npm install
+npm start
+# 브라우저에서 http://127.0.0.1:4173 열기</pre>
+            <p class="quiet-note">Node.js 20 이상에서 동작합니다. 기존 Playwright Chromium이 설치되어 있으면 <code>PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install</code>로 즉시 실행할 수 있습니다.</p>
+          </article>
+
+          <article class="code-card">
+            <div class="panel-head">
+              <h3>2. 1-툴 경량 MCP 등록 (<code>run_qa_audit</code>)</h3>
+              <button type="button" class="btn-secondary" data-copy-target="mcp-json">JSON 복사</button>
+            </div>
+            <pre class="code-block" id="mcp-json">{
+  "mcpServers": {
+    "pixelgate": {
+      "command": "node",
+      "args": ["/path/to/pixelgate/src/mcp/server.mjs"],
+      "env": {
+        "FIGMA_TOKEN": "선택_피그마_토큰"
+      }
+    }
+  }
+}</pre>
+            <p class="quiet-note">수십 개 툴 정의로 컨텍스트 토큰을 낭비하지 않도록 핵심 툴 1종(<code>run_qa_audit</code>)만 노출합니다.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section-head">
+          <h2>요금 및 유료 베타 얼리버드</h2>
+          <p class="section-desc">초기 10팀 유료 베타 기간에는 에이전시 플랜 50% 할인, 단건 크레딧 팩, 세금계산서·계좌이체 정산을 바로 지원합니다. (VAT 별도)</p>
+        </div>
+
+        <div class="pricing-grid">
+          <article class="plan-card">
+            <h3>무료 코어</h3>
+            <p class="plan-price">0원</p>
+            <p class="plan-desc">개인 체험 및 GitHub 공개 코어·경량 MCP</p>
+            <ul class="plan-list">
+              <li>로컬 웹 UI · CLI · 경량 MCP 오픈소스 실행</li>
+              <li>내장 데모 2종 및 실파일 피그마 연동</li>
+              <li>한글 HTML/PDF 검수 리포트 생성</li>
+              <li>AI 수정 지시서 원클릭 복사</li>
+            </ul>
+            <a class="btn-secondary plan-btn" href="https://github.com/cskwork/pixelgate/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">GitHub v0.1.0 다운로드</a>
+          </article>
+
+          <article class="plan-card plan-featured">
+            <h3>프로 · 프리랜서</h3>
+            <p class="plan-price">월 29,000원</p>
+            <p class="plan-desc">또는 단건 30회 크레딧 팩 19,000원</p>
+            <ul class="plan-list">
+              <li>월 60회 검수, 4개 해상도 일괄 검사</li>
+              <li>요구사항 클릭·입력 동작 시나리오 검수</li>
+              <li>워터마크 없는 클라이언트 납품용 PDF/HTML</li>
+              <li>클로드 코드 · 커서 로컬 MCP 무제한</li>
+            </ul>
+            <button type="button" class="btn-primary plan-btn" data-open-beta="프로 · 프리랜서 (월 29,000원)">프로 · 크레딧 베타 신청</button>
+          </article>
+
+          <article class="plan-card">
+            <h3>에이전시 · 팀</h3>
+            <p class="plan-price">월 149,000원</p>
+            <p class="plan-desc">5석 기준 · 얼리버드 10팀 50% · 세금계산서 발행</p>
+            <ul class="plan-list">
+              <li>월 400회 프로젝트 납품 검수</li>
+              <li>자사 로고 적용 클라이언트 납품 검수서</li>
+              <li>팀 디자인 토큰 · 허용오차 프리셋 공유</li>
+              <li>전담 온보딩 및 계좌이체·세금계산서 정산</li>
+            </ul>
+            <button type="button" class="btn-secondary plan-btn" data-open-beta="에이전시 · 팀 5석 (월 149,000원 · 얼리버드 50% · 세금계산서)">에이전시 도입 신청</button>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>픽셀게이트 (PixelGate) v0.1.0</strong>
+        <p class="quiet-note">MIT 오픈코어 · 100% 로컬 실행 디자인 QA · MCP 도구</p>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/cskwork/pixelgate" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
+        <a href="https://github.com/cskwork/pixelgate/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">v0.1.0 릴리즈</a>
+        <a href="https://github.com/cskwork/pixelgate/issues/new?template=paid-beta.yml" target="_blank" rel="noopener noreferrer">유료 베타·문의</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 유료 베타 · 무료 1회 진단 신청 모달 -->
+  <dialog id="beta-dialog" class="modal">
+    <form id="beta-form" class="modal-body" novalidate>
+      <div class="modal-head">
+        <h2>유료 베타 · 무료 진단 신청</h2>
+        <button type="button" class="btn-icon" id="close-beta-dialog" aria-label="닫기">✕</button>
+      </div>
+      <p class="quiet-note">신청을 누르면 공개 GitHub 저장소 베타 접수 페이지로 이동하며, 작성자 GitHub 계정 댓글로 1차 회신합니다. <strong>이메일·전화번호·비공개 시안 URL·토큰은 절대 입력하지 마세요.</strong></p>
+      <div class="field-group">
+        <label for="beta-plan">희망 플랜</label>
+        <select id="beta-plan" name="plan">
+          <option value="프로 · 프리랜서 (월 29,000원)">프로 · 프리랜서 (월 29,000원)</option>
+          <option value="단건 30회 크레딧 팩 (19,000원)">단건 30회 크레딧 팩 (19,000원)</option>
+          <option value="에이전시 · 팀 5석 (월 149,000원 · 얼리버드 50% · 세금계산서)">에이전시 · 팀 5석 (월 149,000원 · 얼리버드 50% · 세금계산서)</option>
+          <option value="실제 화면 무료 1회 진단 먼저 체험">실제 화면 무료 1회 진단 먼저 체험</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label for="beta-team">팀 형태</label>
+        <select id="beta-team" name="teamType">
+          <option value="웹에이전시 · 외주 퍼블리싱 팀">웹에이전시 · 외주 퍼블리싱 팀</option>
+          <option value="스타트업 프로덕트 팀 (디자이너 · PM)">스타트업 프로덕트 팀 (디자이너 · PM)</option>
+          <option value="프리랜서 퍼블리셔 · 프론트엔드 개발자">프리랜서 퍼블리셔 · 프론트엔드 개발자</option>
+          <option value="기타">기타</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label for="beta-org">팀 · 회사명 또는 닉네임 (선택, 공개 표기 가능 범위)</label>
+        <input id="beta-org" name="orgName" type="text" placeholder="예: 스튜디오 A / 프론트엔드 리드" />
+      </div>
+      <div class="field-group">
+        <label for="beta-needs">가장 먼저 자동화하고 싶은 검수 항목 (선택)</label>
+        <textarea id="beta-needs" name="needs" rows="3" placeholder="예: 375/768/1280/1440px 반응형 검수, 클라이언트 납품용 PDF 리포트"></textarea>
+      </div>
+      <div id="beta-status" class="status-box" role="status" hidden></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="copy-beta-summary">신청 내용 복사</button>
+        <button type="submit" class="btn-primary" id="submit-beta">GitHub에서 신청 완료하기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

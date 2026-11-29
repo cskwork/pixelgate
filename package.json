@@ -1,0 +1,49 @@
+{
+  "name": "pixelgate",
+  "version": "0.1.0",
+  "description": "피그마 시안·요구사항·실제 동작 3중 검수 및 AI 수정 지시서 생성 도구 (로컬 우선 + 경량 MCP)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cskwork/pixelgate.git"
+  },
+  "homepage": "https://pixelgate-eta.vercel.app",
+  "bugs": {
+    "url": "https://github.com/cskwork/pixelgate/issues"
+  },
+  "keywords": [
+    "figma",
+    "mcp",
+    "design-qa",
+    "playwright",
+    "publishing",
+    "korean",
+    "visual-qa"
+  ],
+  "files": [
+    "src/",
+    "public/",
+    "demo/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "pixelgate": "./src/cli.mjs",
+    "pixelgate-mcp": "./src/mcp/server.mjs"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "cli": "node src/cli.mjs",
+    "mcp": "node src/mcp/server.mjs",
+    "verify": "node scripts/verify-e2e.mjs",
+    "verify:site": "node scripts/verify-site.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.58.2"
+  }
+}
