@@ -17,39 +17,73 @@ const SEV_META = {
   minor: { label: '참고', cls: 'sev-minor' }
 };
 
+const VERDICT = {
+  fail: { title: (s) => `수정할 결함이 ${s.totalIssues}건 있습니다`, cls: 'v-fail', empty: '' },
+  review: { title: () => '사람의 확인이 필요합니다', cls: 'v-review', empty: '수정할 결함은 찾지 못했습니다. 다만 판정을 보류한 항목이 있거나 비교한 항목이 없어 통과로 처리하지 않았습니다.' },
+  pass: { title: () => '비교한 항목이 모두 통과했습니다', cls: 'v-pass', empty: '비교한 항목에서 불일치를 찾지 못했습니다.' }
+};
+
+const STATUS = {
+  passed: { label: '통과', cls: 'st-pass' },
+  failed: { label: '실패', cls: 'st-fail' },
+  inconclusive: { label: '보류', cls: 'st-review' }
+};
+
+/**
+ * 캡처 크기 기준 %로 상자와 번호를 놓습니다. 캡처 밖에 있는 요소에는 찍지 않습니다.
+ * 번호는 글자를 가리지 않게 상자 왼쪽 바깥에 두고, 자리가 없으면 캡처 왼쪽 끝에 붙입니다.
+ */
+function renderPins(issues, width, height) {
+  const spots = new Map();
+  for (const issue of issues) {
+    const { pin } = issue;
+    if (!pin || pin.width <= 0 || pin.height <= 0 || pin.x >= width || pin.y >= height) continue;
+    const key = `${pin.x}:${pin.y}`;
+    spots.set(key, [...(spots.get(key) || []), issue]);
+  }
+  const pct = (v, total) => `${((v / total) * 100).toFixed(2)}%`;
+  const boxes = [];
+  const numbers = [];
+  for (const group of spots.values()) {
+    for (const [order, { pin, index, severity, label }] of group.entries()) {
+      const x = Math.max(0, pin.x);
+      const y = Math.max(0, pin.y);
+      const cls = SEV_META[severity].cls;
+      boxes.push(`<div class="pin-box ${cls}" style="left:${pct(x, width)};top:${pct(y, height)};width:${pct(Math.min(width - x, pin.width), width)};height:${pct(Math.min(height - y, pin.height), height)}"></div>`);
+      numbers.push(`<span class="pin-num ${cls}" title="#${index} ${esc(label)}" style="left:calc(max(0px, ${pct(x, width)} - ${group.length * 26}px) + ${order * 26}px);top:${pct(y, height)}">${index}</span>`);
+    }
+  }
+  return boxes.concat(numbers).join('');
+}
+
+function renderComparison(comparison) {
+  if (!comparison) return '';
+  const when = new Date(comparison.previousAuditedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+  const line = (i) => `<li>${esc(i.label)} · ${esc(i.propertyLabel)}</li>`;
+  const list = (title, items) => (items.length ? `<h3>${title}</h3><ul class="noise-list">${items.map(line).join('')}</ul>` : '');
+  return `<section>
+        <h2>이전 검수와 비교 (${esc(when)})</h2>
+        <p class="compare-line"><strong class="good">해결 ${comparison.resolved.length}건</strong> · 남음 ${comparison.remainingCount}건 · 새로 생김 ${comparison.newIndexes.length}건${comparison.notChecked.length ? ` · 이번에 확인하지 않음 ${comparison.notChecked.length}건` : ''}</p>
+        ${list('해결된 결함', comparison.resolved)}
+        ${list('이번에 확인하지 않은 결함', comparison.notChecked)}
+      </section>`;
+}
+
 export function renderHtmlReport(audit) {
-  const { meta, summary, issues, filteredNoise, behaviorResults, viewportAudits, referenceImageDataUrl, primaryShotDataUrl, aiFixPrompt } = audit;
+  const { meta, summary, issues, filteredNoise, undetermined, behaviorResults, viewportAudits, referenceImageDataUrl, primaryShotDataUrl, aiFixPrompt, comparison } = audit;
   const dateStr = new Date(meta.auditedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
-  // 1280x800 기준 핀 좌표 계산 (% 단위로 반응형 이미지에 정확히 배치, 동일 요소 다중 이슈는 번호 겹침 방지 오프셋)
-  const coordCounts = new Map();
-  const pinsHtml = issues
-    .filter((i) => i.pin && i.pin.width > 0 && i.pin.height > 0)
-    .map((i) => {
-      const key = `${i.pin.x}:${i.pin.y}`;
-      const stackIdx = coordCounts.get(key) || 0;
-      coordCounts.set(key, stackIdx + 1);
-      const leftPct = Math.min(96, Math.max(1, (i.pin.x / 1280) * 100));
-      const topPct = Math.min(94, Math.max(1, (i.pin.y / 800) * 100));
-      const wPct = Math.min(100 - leftPct, (i.pin.width / 1280) * 100);
-      const hPct = Math.min(100 - topPct, (i.pin.height / 800) * 100);
-      const numLeft = -10 + stackIdx * 26;
-      return `<div class="pin-box ${SEV_META[i.severity]?.cls || ''}" style="left:${leftPct.toFixed(2)}%;top:${topPct.toFixed(2)}%;width:${wPct.toFixed(2)}%;height:${hPct.toFixed(2)}%;" title="#${i.index} ${esc(i.label)}">
-        <span class="pin-num" style="left:${numLeft}px;">${i.index}</span>
-      </div>`;
-    })
-    .join('');
-
+  const primaryLabel = `${meta.primaryShot.width}px`;
   const issuesRows = issues.length === 0
-    ? `<p class="empty-note">발견된 실제 불일치 항목이 없습니다. 납품 기준을 통과했습니다.</p>`
+    ? `<p class="empty-note">${VERDICT[summary.verdict].empty}</p>`
     : `<ol class="issue-list">${issues.map((i) => {
         const sm = SEV_META[i.severity] || SEV_META.minor;
         return `<li class="issue-row">
           <div class="issue-head">
             <span class="issue-idx">#${i.index}</span>
             <span class="sev-tag ${sm.cls}">${sm.label}</span>
-            <strong class="issue-title">${esc(i.label)}</strong>
-            <span class="issue-meta">${esc(i.category)} · ${esc(i.viewport)}</span>
+            <strong class="issue-title">${esc(i.label)}</strong>${comparison?.newIndexes.includes(i.index) ? '<span class="status-pill st-fail">새로 생김</span>' : ''}
+            <span class="issue-meta">${esc(i.category)} · ${esc(i.viewports.join(', '))}</span>
           </div>
           <div class="issue-diff">
             <div><span class="k">기준 (${esc(i.token)})</span><span class="v">${esc(i.expected)}</span></div>
@@ -63,7 +97,7 @@ export function renderHtmlReport(audit) {
     ? `<p class="empty-note">입력된 요구사항 시나리오가 없습니다.</p>`
     : `<ul class="behavior-list">${behaviorResults.map((b) => `
       <li class="behavior-row">
-        <span class="status-pill ${b.passed ? 'st-pass' : 'st-fail'}">${b.passed ? '통과' : '실패'}</span>
+        <span class="status-pill ${STATUS[b.status].cls}">${STATUS[b.status].label}</span>
         <div class="behavior-body">
           <div class="behavior-raw">${esc(b.raw)}</div>
           <div class="behavior-obs">${esc(b.observed)}</div>
@@ -71,9 +105,17 @@ export function renderHtmlReport(audit) {
       </li>`).join('')}</ul>`;
 
   const noiseRows = filteredNoise.length === 0
-    ? `<p class="empty-note">허용오차 내에서 제외된 1px 오탐 항목이 없습니다.</p>`
+    ? `<p class="empty-note">허용오차 안이라서 제외한 차이가 없습니다.</p>`
     : `<ul class="noise-list">${filteredNoise.map((n) => `
-      <li><strong>${esc(n.label)} · ${esc(n.propertyLabel)}</strong> — 기준 ${esc(n.expected)} / 실측 ${esc(n.actual)} (${esc(n.reason)})</li>`).join('')}</ul>`;
+      <li><strong>${esc(n.label)} · ${esc(n.propertyLabel)}</strong>: 기준 ${esc(n.expected)}, 실측 ${esc(n.actual)}. ${esc(n.reason)}</li>`).join('')}</ul>`;
+
+  const reviewSection = undetermined.length === 0 ? '' : `
+      <section>
+        <h2>판정 보류 (${undetermined.length}건)</h2>
+        <p class="empty-note">근거가 부족해 결함으로도 통과로도 세지 않은 항목입니다. 직접 확인해 주세요.</p>
+        <ul class="noise-list">${undetermined.map((u) => `<li><strong>${esc(u.label)} · ${esc(u.propertyLabel)}</strong>: ${esc(u.reason)}</li>`).join('')}</ul>
+      </section>`;
+  const notices = (meta.notices || []).map((n) => `<p class="notice">${esc(n)}</p>`).join('');
 
   const viewportCards = (viewportAudits || []).map((v) => `
     <figure class="vp-card">
@@ -81,8 +123,11 @@ export function renderHtmlReport(audit) {
         <strong>${esc(v.label)}</strong>
         <span class="status-pill ${v.overflowPx > 0 ? 'st-fail' : 'st-pass'}">${v.overflowPx > 0 ? `가로 +${v.overflowPx}px 넘침` : '가로 넘침 없음'}</span>
       </div>
-      <img src="${v.screenshotDataUrl}" alt="${esc(v.label)} 렌더링 캡처" loading="lazy" />
-      <figcaption>터치 영역 부족 ${v.smallTargets.length}건 · 한글 어절 깨짐 ${v.badHangulWrap.length}건 · 14px 미만 글자 ${v.smallFonts.length}건</figcaption>
+      <div class="shot-stage">
+        <img src="${v.screenshotDataUrl}" alt="${esc(v.label)} 화면 캡처" loading="lazy" />
+        ${renderPins(issues.filter((i) => i.shot === `vp${v.width}`), v.width, v.height)}
+      </div>
+      <figcaption>터치 영역 부족 ${v.smallTargets.length}건 · 단어 중간 줄바꿈 ${v.badHangulWrap.filter((b) => b.wordBreak !== 'keep-all').length}건 · 14px 미만 글자 ${v.smallFonts.length}건</figcaption>
     </figure>`).join('');
 
   return `<!DOCTYPE html>
@@ -90,7 +135,8 @@ export function renderHtmlReport(audit) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>픽셀게이트 한글 검수 리포트 — ${esc(meta.specName)}</title>
+  <title>픽셀게이트 한글 검수 리포트: ${esc(meta.specName)}</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       color-scheme: light;
@@ -227,10 +273,9 @@ export function renderHtmlReport(audit) {
       pointer-events: none;
     }
     .pin-box.sev-major { border-color: var(--warning); background: rgba(158, 79, 8, 0.09); }
-    .pin-num {
+    .pin-num, .pin-num.sev-critical {
       position: absolute;
-      top: -12px;
-      left: -10px;
+      margin-block-start: -12px;
       min-inline-size: 24px;
       block-size: 24px;
       padding-inline: 5px;
@@ -243,7 +288,9 @@ export function renderHtmlReport(audit) {
       align-items: center;
       justify-content: center;
     }
-    .pin-box.sev-major .pin-num { background: var(--warning); }
+    .pin-num.sev-major { background: var(--warning); color: #FFFFFF; }
+    .pin-box.sev-minor { border-color: var(--accent); }
+    .pin-num.sev-minor { background: var(--accent); color: #FFFFFF; }
     .issue-list, .behavior-list { list-style: none; margin: 0; padding: 0; }
     .issue-row {
       padding-block: 1.125rem;
@@ -266,6 +313,7 @@ export function renderHtmlReport(audit) {
     .sev-critical, .st-fail { background: var(--destructive-soft); color: var(--destructive); }
     .sev-major { background: var(--warning-soft); color: var(--warning); }
     .sev-minor { background: var(--accent-soft); color: var(--accent); }
+    .st-review { background: var(--warning-soft); color: var(--warning); }
     .st-pass { background: var(--success-soft); color: var(--success); }
     .issue-title { font-size: 1.0625rem; }
     .issue-meta { font-size: 0.9375rem; color: var(--text-secondary); margin-inline-start: auto; }
@@ -328,7 +376,21 @@ export function renderHtmlReport(audit) {
       color: var(--text-primary);
     }
     .empty-note { color: var(--text-secondary); margin: 0; }
+    .verdict { margin: 1.5rem 0 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
+    .v-fail { color: var(--destructive); }
+    .v-review { color: var(--warning); }
+    .v-pass, .good { color: var(--success); }
+    .notice { margin: 0.75rem 0 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--warning-soft); color: var(--warning); font-size: 0.9375rem; }
+    .compare-line { margin: 0; }
+    h3 { margin: 1rem 0 0; font-size: 1rem; }
+    .meta-line, .issue-diff .v { overflow-wrap: anywhere; }
+    @media (max-width: 40em) {
+      .sheet { padding: 0; }
+      .paper { border-radius: 0; box-shadow: none; padding: 1.25rem 1rem 2rem; }
+      .issue-meta { margin-inline-start: 0; inline-size: 100%; }
+    }
     @media print {
+      .issue-row, .vp-card, .behavior-row { break-inside: avoid; }
       body { background: #FFFFFF; }
       .sheet { padding: 0; max-inline-size: none; }
       .paper { box-shadow: none; padding: 0; }
@@ -350,15 +412,20 @@ export function renderHtmlReport(audit) {
         </div>
       </header>
 
-      <div class="summary-strip" aria-label="검수 요약">
-        <div class="metric"><span class="label">종합 통과율</span><span class="val ${summary.passRate >= 85 ? 'good' : 'danger'}">${summary.passRate}%</span></div>
-        <div class="metric"><span class="label">수정 필요 (치명·주요·참고)</span><span class="val danger">${summary.totalIssues}건 (${summary.criticalCount}/${summary.majorCount}/${summary.minorCount})</span></div>
-        <div class="metric"><span class="label">자동 제외한 1px 오탐</span><span class="val good">${summary.filteredNoiseCount}건</span></div>
+      <p class="verdict ${VERDICT[summary.verdict].cls}">${VERDICT[summary.verdict].title(summary)}</p>
+      ${notices}
+      <div class="summary-strip">
+        <div class="metric"><span class="label">비교 항목 통과율</span><span class="val">${summary.passRate}%</span></div>
+        <div class="metric"><span class="label">수정 필요 (치명·주요·참고)</span><span class="val ${summary.totalIssues ? 'danger' : ''}">${summary.totalIssues}건 (${summary.criticalCount}/${summary.majorCount}/${summary.minorCount})</span></div>
+        <div class="metric"><span class="label">제외한 1px 오탐</span><span class="val">${summary.filteredNoiseCount}건</span></div>
+        <div class="metric"><span class="label">판정 보류</span><span class="val">${summary.undeterminedCount}건</span></div>
         <div class="metric"><span class="label">동작 요구사항 통과</span><span class="val">${summary.behaviorPassedCount}/${summary.behaviorTotalCount}</span></div>
       </div>
 
+      ${renderComparison(comparison)}
+
       <section>
-        <h2>1. 시안 대조 및 오차 핀 위치 (1280px 기준)</h2>
+        <h2>1. 시안 대조 및 오차 핀 위치 (${primaryLabel} 기준)</h2>
         <div class="compare-grid">
           <figure class="shot-frame">
             <figcaption>피그마 기준 시안</figcaption>
@@ -370,7 +437,7 @@ export function renderHtmlReport(audit) {
             <figcaption>실제 구현 화면 (불일치 번호 핀 표시)</figcaption>
             <div class="shot-stage">
               <img src="${primaryShotDataUrl}" alt="실제 구현 화면 캡처" />
-              ${pinsHtml}
+              ${renderPins(issues.filter((i) => !i.shot), meta.primaryShot.width, meta.primaryShot.height)}
             </div>
           </figure>
         </div>
@@ -385,15 +452,16 @@ export function renderHtmlReport(audit) {
         <h2>3. 요구사항 및 동작 스모크 테스트 (${summary.behaviorPassedCount}/${summary.behaviorTotalCount})</h2>
         ${behaviorRows}
       </section>
+${reviewSection}
 
       <section>
-        <h2>4. 국내 주요 해상도 반응형 캡처</h2>
+        <h2>4. 해상도별 화면 캡처</h2>
         <div class="vp-grid">${viewportCards}</div>
       </section>
 
       <section>
         <details>
-          <summary>자동 제외된 1px 미세 오탐 내역 (${summary.filteredNoiseCount}건) 펼쳐 보기</summary>
+          <summary>허용오차 안이라서 제외한 차이 (${summary.filteredNoiseCount}건)</summary>
           ${noiseRows}
         </details>
       </section>

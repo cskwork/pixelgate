@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>모던키친 스토어 — 세라믹 핸드드립 주전자 (검수 데모)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      background: #FFFFFF;
+      color: #1D1D1F;
+    }
+    header {
+      height: 64px;
+      padding: 0 40px;
+      background: #F5F5F7;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { font-size: 18px; font-weight: 700; }
+    .nav-links { display: flex; gap: 24px; font-size: 15px; color: #57575C; }
+    main {
+      max-width: 1040px;
+      margin: 32px auto;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 40px;
+    }
+    .photo {
+      width: 420px; /* 의도적 버그: 375px 모바일에서 가로 넘침 유발 */
+      height: 420px;
+      border-radius: 16px;
+      background: #F5F5F7;
+      border: 1px solid #E5E5EA;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #57575C;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .kicker { font-size: 14px; font-weight: 600; color: #0066CC; }
+    /* 의도적 실제 버그 1: 시안 24px인데 28px 구현 + 한글 어절 깨짐(break-all) */
+    h1[data-qa-id="product-title"] {
+      margin: 8px 0 0;
+      font-size: 28px;
+      font-weight: 700;
+      color: #1D1D1F;
+      word-break: break-all;
+      line-height: 1.3;
+    }
+    /* 의도적 1px 오탐 테스트: 시안 28px vs 실측 27px (표준 허용오차 ±1px 내 자동 제외 대상) */
+    .price[data-qa-id="product-price"] {
+      margin: 14px 0 0;
+      font-size: 27px;
+      font-weight: 700;
+      color: #1D1D1F;
+    }
+    /* 의도적 1px 오탐 테스트: 시안 marginTop 12px vs 실측 13px */
+    .meta[data-qa-id="delivery-meta"] {
+      margin-top: 13px;
+      font-size: 15px;
+      color: #57575C;
+    }
+    .qty-box {
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: #F5F5F7;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .qty-box input {
+      width: 84px;
+      height: 40px;
+      padding: 0 10px;
+      font-size: 16px;
+      border: 1px solid #C7C7CC;
+      border-radius: 8px;
+    }
+    /* 의도적 실제 버그 2: 시안 gap 12px인데 4px 구현 */
+    .cta-group[data-qa-id="cta-group"] {
+      margin-top: 20px;
+      display: flex;
+      gap: 4px;
+    }
+    /* 의도적 1px 오탐 테스트: 시안 borderRadius 10px vs 실측 9px */
+    .btn-cart[data-qa-id="btn-cart"] {
+      flex: 1;
+      height: 48px;
+      border-radius: 9px;
+      border: 1px solid #C7C7CC;
+      background: #F5F5F7;
+      color: #1D1D1F;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    /* 의도적 실제 버그 3: 시안 배경 #0066CC인데 엉뚱한 보라색 #6D28D9 구현 + 1px 오탐 높이 47px */
+    .btn-buy[data-qa-id="btn-buy"] {
+      flex: 1;
+      height: 47px;
+      border-radius: 10px;
+      border: none;
+      background: #6D28D9;
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    /* 의도적 실제 버그 4: 시안 높이 44px인데 34px로 터치 영역 부족 */
+    .btn-coupon[data-qa-id="btn-coupon"] {
+      margin-top: 12px;
+      width: 100%;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid #D1D5DB;
+      background: #FFFFFF;
+      color: #1D1D1F;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .toast {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #E8F2FC;
+      color: #005BB5;
+      font-size: 15px;
+      font-weight: 600;
+      display: none;
+    }
+    .toast.show { display: block; }
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">모던키친 스토어</div>
+    <div class="nav-links"><span>배송안내</span><span>고객센터</span></div>
+  </header>
+  <main>
+    <div class="photo">세라믹 드립 주전자 실물 이미지</div>
+    <section>
+      <div class="kicker">스페셜티 홈카페</div>
+      <h1 data-qa-id="product-title">북유럽 무광 세라믹 핸드드립 주전자 세트</h1>
+      <div class="price" data-qa-id="product-price" id="price-text">68,000원</div>
+      <div class="meta" data-qa-id="delivery-meta">무료배송 · 내일(월) 도착 예정 · 10% 첫 구매 쿠폰</div>
+      <div class="qty-box">
+        <label for="qty-input">수량</label>
+        <input id="qty-input" name="수량" type="number" value="1" min="0" />
+        <span>(최소 1개 이상)</span>
+      </div>
+      <div class="cta-group" data-qa-id="cta-group">
+        <button type="button" class="btn-cart" data-qa-id="btn-cart" id="btn-cart">장바구니 담기</button>
+        <button type="button" class="btn-buy" data-qa-id="btn-buy" id="btn-buy">바로 구매하기</button>
+      </div>
+      <button type="button" class="btn-coupon" data-qa-id="btn-coupon" id="btn-coupon">10% 할인 쿠폰 적용</button>
+      <div class="toast" id="toast" role="status"></div>
+    </section>
+  </main>
+  <script>
+    const toast = document.getElementById('toast');
+    document.getElementById('btn-cart').addEventListener('click', () => {
+      toast.textContent = '장바구니에 상품이 담겼습니다';
+      toast.classList.add('show');
+    });
+    document.getElementById('btn-coupon').addEventListener('click', () => {
+      document.getElementById('price-text').textContent = '61,200원';
+      toast.textContent = '10% 쿠폰이 적용되었습니다';
+      toast.classList.add('show');
+    });
+    // 의도적 동작 버그: 수량=0 입력 후 구매하기 눌러도 오류 메시지를 표시하지 않음
+    document.getElementById('btn-buy').addEventListener('click', () => {
+      const qty = Number(document.getElementById('qty-input').value);
+      if (qty <= 0) {
+        return;
+      }
+      toast.textContent = '주문서로 이동합니다';
+      toast.classList.add('show');
+    });
+  </script>
+</body>
+</html>

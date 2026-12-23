@@ -55,6 +55,8 @@ function showError(msg) {
   const box = $('#audit-error');
   box.textContent = msg;
   box.hidden = false;
+  // 좁은 화면에서는 안내가 긴 입력란 아래에 있어 누른 뒤 아무 변화가 없는 것처럼 보입니다.
+  box.scrollIntoView({ block: 'center' });
 }
 
 function clearError() {
@@ -72,21 +74,26 @@ function renderSummary(data) {
   $('#res-title').textContent = `${meta.specName}`;
   $('#res-meta').textContent = `소요 시간 ${(summary.durationMs / 1000).toFixed(1)}초 · 허용오차 ${meta.toleranceLabel}`;
 
+  $('#res-notices').textContent = meta.notices.join(' ');
+
   const dl = $('#btn-download-html');
   dl.href = reportUrl;
   dl.download = reportId;
 
   $('#res-summary').innerHTML = `
-    <div class="stat"><span class="stat-k">통과율</span><span class="stat-v ${summary.passRate >= 85 ? 'good' : 'danger'}">${summary.passRate}%</span></div>
-    <div class="stat"><span class="stat-k">수정 필요</span><span class="stat-v danger">${summary.totalIssues}건 (치명 ${summary.criticalCount})</span></div>
-    <div class="stat"><span class="stat-k">제외한 1px 오탐</span><span class="stat-v good">${summary.filteredNoiseCount}건</span></div>
+    <div class="stat"><span class="stat-k">통과율</span><span class="stat-v">${summary.passRate}%</span></div>
+    <div class="stat"><span class="stat-k">수정 필요</span><span class="stat-v ${summary.totalIssues ? 'danger' : ''}">${summary.totalIssues}건 (치명 ${summary.criticalCount})</span></div>
+    <div class="stat"><span class="stat-k">제외한 1px 오탐</span><span class="stat-v">${summary.filteredNoiseCount}건</span></div>
+    <div class="stat"><span class="stat-k">판정 보류</span><span class="stat-v">${summary.undeterminedCount}건</span></div>
     <div class="stat"><span class="stat-k">동작 통과</span><span class="stat-v">${summary.behaviorPassedCount}/${summary.behaviorTotalCount}</span></div>
   `;
 
   const sevKo = { critical: '치명', major: '주요', minor: '참고' };
   const listEl = $('#res-issues');
   if (!issues || issues.length === 0) {
-    listEl.innerHTML = '<li><strong>실제 불일치 항목이 없습니다.</strong><span class="issue-detail">납품 기준을 통과했습니다.</span></li>';
+    listEl.innerHTML = summary.verdict === 'pass'
+      ? '<li><strong>비교한 항목이 모두 통과했습니다.</strong></li>'
+      : '<li><strong>사람의 확인이 필요합니다.</strong><span class="issue-detail">수정할 결함은 찾지 못했지만 통과로 처리하지 않았습니다. 이유는 전체 리포트의 판정 보류 항목에 있습니다.</span></li>';
   } else {
     listEl.innerHTML = issues.slice(0, 6).map((item) => `
       <li>
@@ -94,8 +101,9 @@ function renderSummary(data) {
           <span class="sev-pill sev-${item.severity}">${sevKo[item.severity] || '참고'}</span>
           <strong>#${item.index} ${escapeHtml(item.label)}</strong>
         </div>
-        <span class="issue-detail">기준 ${escapeHtml(item.expected)} → 실측 ${escapeHtml(item.actual)} (${escapeHtml(item.viewport)})</span>
+        <span class="issue-detail">기준 ${escapeHtml(item.expected)} → 실측 ${escapeHtml(item.actual)} (${escapeHtml(item.viewports.join(', '))})</span>
       </li>`).join('');
+    if (issues.length > 6) listEl.insertAdjacentHTML('beforeend', `<li><span class="issue-detail">나머지 ${issues.length - 6}건은 전체 리포트에 있습니다.</span></li>`);
   }
 
   $('#res-prompt').textContent = aiFixPrompt || '';
