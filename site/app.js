@@ -1,7 +1,11 @@
+import { initPlayground } from './playground.js';
+
 const ISSUE_BASE = 'https://github.com/cskwork/pixelgate/issues/new';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+initPlayground($('#playground'));
 
 let lastTrigger = null;
 

@@ -2,60 +2,119 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { runTripleAudit } from './core/auditor.mjs';
+import { compareAudits, isComparable } from './core/compare.mjs';
 import { renderHtmlReport } from './core/report.mjs';
+import { toRecord } from './reportStore.mjs';
+
+const USAGE = `사용법: pixelgate --url <구현 화면 주소> [옵션]
+
+  --spec <주소>        피그마 프레임 URL 또는 데모 시안 (기본 demo://commerce-detail)
+  --url <주소>         검수할 구현 화면 (필수)
+  --token <토큰>       Figma 토큰. 셸 기록에 남지 않도록 FIGMA_TOKEN 환경 변수를 권장합니다.
+  --req <문장>         요구사항. 여러 건은 줄바꿈으로 나눕니다.
+  --req-file <파일>    요구사항을 텍스트 파일에서 읽습니다.
+  --tolerance <값>     strict | standard | relaxed (기본 standard)
+  --viewports <목록>   375,768,1280,1440 가운데 선택
+  --out <파일>         HTML 리포트 경로 (기본 reports/cli-audit-<시각>.html)
+  --json <파일>        다음 검수와 비교할 수 있는 결과 기록 저장
+  --baseline <파일>    이전 --json 기록과 비교
+  --fail-on <값>       critical | major | minor | review | none (기본 none)
+                       이 심각도 이상의 결함이 있으면 종료 코드 2로 끝납니다.
+                       review는 판정 보류가 있을 때도 실패로 처리합니다.
+  --help               이 도움말
+
+종료 코드: 0 정상, 1 실행 오류, 2 --fail-on 기준 미달
+예) pixelgate --spec demo://commerce-detail --url http://127.0.0.1:4173/demo/commerce --fail-on major`;
+
+const FAIL_LEVELS = {
+  none: () => false,
+  critical: (s) => s.criticalCount > 0,
+  major: (s) => s.criticalCount + s.majorCount > 0,
+  minor: (s) => s.totalIssues > 0,
+  review: (s) => s.verdict !== 'pass'
+};
+const TOLERANCES = ['strict', 'standard', 'relaxed'];
 
 function parseArgs(argv) {
   const out = {
-    spec: 'demo://commerce-detail',
-    url: '',
-    token: process.env.FIGMA_TOKEN || '',
-    req: '',
-    tolerance: 'standard',
-    viewports: [375, 768, 1280, 1440],
-    outPath: ''
+    spec: 'demo://commerce-detail', url: '', token: '', req: '', 'req-file': '', tolerance: 'standard',
+    viewports: '375,768,1280,1440', out: '', json: '', baseline: '', 'fail-on': 'none', help: false
   };
   for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    const next = argv[i + 1];
-    if (arg === '--spec' && next) { out.spec = next; i += 1; }
-    else if (arg === '--url' && next) { out.url = next; i += 1; }
-    else if (arg === '--token' && next) { out.token = next; i += 1; }
-    else if (arg === '--req' && next) { out.req = next; i += 1; }
-    else if (arg === '--tolerance' && next) { out.tolerance = next; i += 1; }
-    else if (arg === '--viewports' && next) {
-      out.viewports = next.split(',').map((v) => Number(v.trim())).filter(Boolean);
-      i += 1;
+    const name = argv[i].replace(/^--/, '');
+    if (!argv[i].startsWith('--') || !Object.hasOwn(out, name)) throw new Error(`알 수 없는 옵션입니다: ${argv[i]}`);
+    if (name === 'help') {
+      out.help = true;
+      continue;
     }
-    else if (arg === '--out' && next) { out.outPath = next; i += 1; }
+    i += 1;
+    if (argv[i] === undefined) throw new Error(`--${name} 뒤에 값이 필요합니다.`);
+    out[name] = argv[i];
   }
+  if (!Object.hasOwn(FAIL_LEVELS, out['fail-on'])) throw new Error(`--fail-on 값은 ${Object.keys(FAIL_LEVELS).join(', ')} 중 하나여야 합니다.`);
+  if (!TOLERANCES.includes(out.tolerance)) throw new Error(`--tolerance 값은 ${TOLERANCES.join(', ')} 중 하나여야 합니다.`);
   return out;
 }
 
-const args = parseArgs(process.argv.slice(2));
-if (!args.url) {
-  console.error('사용법: node src/cli.mjs --spec demo://commerce-detail --url http://127.0.0.1:4173/demo/commerce [--tolerance standard] [--viewports 375,768,1280,1440] [--out reports/out.html]');
-  process.exit(1);
+async function readBaseline(file) {
+  let record;
+  try {
+    record = JSON.parse(await fs.readFile(file, 'utf8'));
+  } catch (cause) {
+    throw new Error(`비교할 기록을 읽지 못했습니다: ${file}`, { cause });
+  }
+  if (!record.meta || !Array.isArray(record.issues)) throw new Error(`픽셀게이트 --json 기록이 아닙니다: ${file}`);
+  return record;
 }
 
-const audit = await runTripleAudit({
-  figmaUrl: args.spec,
-  figmaToken: args.token,
-  targetUrl: args.url,
-  requirementsText: args.req,
-  tolerancePreset: args.tolerance,
-  viewports: args.viewports
+async function writeFile(file, content) {
+  const target = path.resolve(file);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, content, 'utf8');
+  return target;
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  if (!args.url) throw new Error(`--url 이 필요합니다.\n\n${USAGE}`);
+
+  const baseline = args.baseline ? await readBaseline(args.baseline) : null;
+  const fileRequirements = args['req-file'] ? await fs.readFile(args['req-file'], 'utf8') : '';
+  const audit = await runTripleAudit({
+    figmaUrl: args.spec,
+    figmaToken: args.token,
+    targetUrl: args.url,
+    requirementsText: [args.req, fileRequirements].filter(Boolean).join('\n'),
+    tolerancePreset: args.tolerance,
+    viewports: args.viewports.split(',').map((v) => v.trim()).filter(Boolean),
+    onProgress: ({ message }) => process.stderr.isTTY && console.error(message)
+  });
+  if (baseline && !isComparable(baseline, audit)) {
+    throw new Error('--baseline 기록의 시안, 화면 주소 또는 허용오차가 이번 검수와 달라 비교할 수 없습니다.');
+  }
+  audit.comparison = baseline ? compareAudits(baseline, audit) : null;
+
+  const reportPath = await writeFile(args.out || path.join('reports', `cli-audit-${Date.now()}.html`), renderHtmlReport(audit));
+  const jsonPath = args.json ? await writeFile(args.json, JSON.stringify(toRecord(audit), null, 2)) : undefined;
+
+  console.log(JSON.stringify({
+    reportPath,
+    jsonPath,
+    summary: audit.summary,
+    notices: audit.meta.notices,
+    undetermined: audit.undetermined,
+    filteredNoiseCount: audit.filteredNoise.length,
+    issueCount: audit.issues.length,
+    comparison: audit.comparison || undefined
+  }, null, 2));
+  if (FAIL_LEVELS[args['fail-on']](audit.summary)) process.exitCode = 2;
+}
+
+main().catch((err) => {
+  console.error(err.message);
+  process.exitCode = 1;
 });
-
-const html = renderHtmlReport(audit);
-const targetOut = args.outPath
-  ? path.resolve(args.outPath)
-  : path.resolve(process.cwd(), 'reports', `cli-audit-${Date.now()}.html`);
-await fs.mkdir(path.dirname(targetOut), { recursive: true });
-await fs.writeFile(targetOut, html, 'utf8');
-
-console.log(JSON.stringify({
-  reportPath: targetOut,
-  summary: audit.summary,
-  filteredNoiseCount: audit.filteredNoise.length,
-  issueCount: audit.issues.length
-}, null, 2));

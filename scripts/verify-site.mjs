@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { CASES } from '../test/fixtures/cases.mjs';
+import { siteCopies } from './build-site.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -38,6 +40,11 @@ if (!targetOrigin) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   targetOrigin = `http://127.0.0.1:${server.address().port}`;
+}
+
+for (const { file, content } of await siteCopies()) {
+  const current = await fs.readFile(file, 'utf8').catch(() => '');
+  assert.equal(current, content, `${path.relative(ROOT, file)} 사본이 오래됨. npm run build:site 필요`);
 }
 
 await fs.mkdir(EVIDENCE_DIR, { recursive: true });
@@ -105,6 +112,51 @@ try {
   assert.equal(sampleResp.status(), 200, 'sample report HTTP 200 expected');
   const sampleTitle = await page.title();
   assert.ok(sampleTitle.includes('픽셀게이트'), `unexpected sample title: ${sampleTitle}`);
+
+  // 사이트에 실린 지시서는 샘플 리포트의 내용과 같아야 하고, 정답 화면 개수는 저장소와 같아야 한다
+  const reportPrompt = await page.locator('#ai-fix-prompt').textContent();
+  await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+  assert.equal(await page.locator('#sample-prompt-code').textContent(), reportPrompt, '지시서가 샘플 리포트와 다름. npm run build:site 필요');
+  assert.match(reportPrompt, /http:\/\/127\.0\.0\.1:4173\/demo\/commerce/, '샘플의 주소가 설치 안내와 다름');
+  for (const kind of ['all', 'clean', 'defect', 'hold']) {
+    const expected = CASES.filter((c) => kind === 'all' || c.kind === kind).length;
+    assert.equal(await page.locator(`[data-case-count="${kind}"]`).textContent(), String(expected), `정답 화면 개수(${kind})`);
+  }
+
+  // 번호가 표시한 요소의 글자를 가리지 않아야 한다
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+    await page.waitForSelector('.pg-num', { state: 'attached' });
+    const covering = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('.pg-pin')].map((el) => el.getBoundingClientRect());
+      return [...document.querySelectorAll('.pg-num')].filter((el, i) => el.getBoundingClientRect().right > boxes[i].left + 1).map((el) => el.textContent);
+    });
+    assert.deepEqual(covering, [], `${width}px에서 글자를 가린 번호`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+
+  // 체험판: 처음 상태에는 결함이, 모두 고친 뒤에는 모든 너비에서 결함이 없어야 한다
+  const verdict = page.locator('#pg-verdict');
+  const setRange = (id, value) => page.locator(id).evaluate((el, v) => {
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+  const verdictIs = (text) => page.waitForFunction((t) => document.querySelector('#pg-verdict').textContent === t, text, { timeout: 5000 })
+    .catch(async () => assert.fail(`체험판 판정: "${text}" 기대, 실제 "${await verdict.textContent()}"`));
+  await verdictIs('수정할 결함 5건');
+  await page.click('#pg-repaired');
+  for (const width of ['1280', '768', '375']) {
+    await page.check(`input[name="pg-width"][value="${width}"]`, { force: true });
+    await verdictIs('수정할 결함이 없습니다');
+  }
+  await setRange('#pg-title', 25);
+  await verdictIs('수정할 결함이 없습니다');
+  await setRange('#pg-title', 26);
+  await verdictIs('수정할 결함 1건');
+  await page.check('input[name="pg-tolerance"][value="relaxed"]', { force: true });
+  await verdictIs('수정할 결함이 없습니다');
 
   // 메인 페이지 돌아와서 베타 신청 모달 동작 + GitHub 이슈 URL 생성 검증
   await page.setViewportSize({ width: 1440, height: 900 });

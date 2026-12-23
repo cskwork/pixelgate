@@ -5,18 +5,17 @@
  * Content-Length 헤더 프레이밍과 NDJSON 줄 단위 프레이밍을 모두 지원합니다.
  */
 
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runTripleAudit } from '../core/auditor.mjs';
-import { renderHtmlReport } from '../core/report.mjs';
+import { createReportStore } from '../reportStore.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPORT_DIR = path.resolve(__dirname, '../../reports');
+const store = createReportStore(path.resolve(__dirname, '../../reports'));
 
 const TOOL_DEF = {
   name: 'run_qa_audit',
-  description: '피그마 시안(또는 데모 시안)·요구사항·실제 구현 URL을 로컬에서 3중 검수하고 1px 오탐을 제외한 한글 HTML 리포트와 AI 수정 지시서를 반환합니다.',
+  description: '피그마 시안(또는 데모 시안)·요구사항·실제 구현 URL을 로컬에서 3중 검수하고 1px 오탐을 제외한 한글 HTML 리포트와 AI 수정 지시서를 반환합니다. 같은 화면을 다시 검수하면 comparison에 해결·잔여·신규 결함이 담깁니다. summary.verdict가 pass일 때만 통과입니다.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -116,17 +115,17 @@ async function handleRequest(msg) {
         viewports: args.viewports || [375, 768, 1280, 1440]
       });
 
-      await fs.mkdir(REPORT_DIR, { recursive: true });
-      const fileName = `mcp-audit-${Date.now()}.html`;
-      const reportPath = path.join(REPORT_DIR, fileName);
-      await fs.writeFile(reportPath, renderHtmlReport(audit), 'utf8');
-
+      const { record, reportPath } = await store.save(audit, { prefix: 'mcp-audit' });
+      const { meta, summary, comparison, filteredNoise, undetermined, issues, aiFixPrompt } = record;
       const payload = {
         reportPath,
-        summary: audit.summary,
-        filteredNoise: audit.filteredNoise,
-        issues: audit.issues.map(({ pin, ...rest }) => rest),
-        aiFixPrompt: audit.aiFixPrompt
+        summary,
+        notices: meta.notices,
+        comparison,
+        filteredNoise,
+        undetermined,
+        issues: issues.map(({ pin, shot, ...rest }) => rest),
+        aiFixPrompt
       };
 
       sendMessage({

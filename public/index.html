@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>픽셀게이트 — 피그마 시안·요구사항·동작 3중 검수</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -144,6 +145,7 @@
                 <div>
                   <h2 id="res-title">검수 완료</h2>
                   <p class="quiet-note" id="res-meta"></p>
+                  <p class="quiet-note" id="res-notices"></p>
                 </div>
                 <div class="ready-actions">
                   <button type="button" class="btn-secondary" id="btn-open-full-report">전체 리포트 보기</button>
@@ -210,10 +212,10 @@
             <p class="plan-price">0원</p>
             <p class="plan-desc">개인 체험 및 경량 MCP 기본 연동</p>
             <ul class="plan-list">
-              <li>월 5회 로컬 검수</li>
-              <li>단일 해상도 1종 측정</li>
-              <li>한글 HTML 리포트 (워터마크 포함)</li>
-              <li>AI 수정 지시서 복사 및 경량 MCP</li>
+              <li>로컬 웹 UI · CLI · 경량 MCP 실행</li>
+              <li>내장 데모 2종 및 피그마 실파일 연동</li>
+              <li>한글 HTML/PDF 검수 리포트 생성</li>
+              <li>AI 수정 지시서 복사</li>
             </ul>
           </article>
 
@@ -269,10 +271,11 @@
         <label for="beta-note">가장 먼저 자동화하고 싶은 검수 항목 (선택)</label>
         <textarea id="beta-note" name="note" rows="3" placeholder="예: 반응형 4개 해상도 검수, 클라이언트 납품용 PDF 리포트"></textarea>
       </div>
+      <p class="quiet-note">저장만으로는 접수되지 않습니다. <a href="https://github.com/cskwork/pixelgate/issues/new?template=paid-beta.yml" target="_blank" rel="noopener noreferrer">GitHub 신청 페이지</a>에서 접수를 마쳐 주세요.</p>
       <div id="beta-status" class="quiet-note" role="status"></div>
       <div class="modal-actions">
         <button type="button" class="btn-secondary" id="cancel-beta-dialog">취소</button>
-        <button type="submit" class="btn-primary" id="submit-beta">신청 저장</button>
+        <button type="submit" class="btn-primary" id="submit-beta">이 PC에 저장</button>
       </div>
     </form>
   </dialog>
