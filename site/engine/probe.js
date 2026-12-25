@@ -611,6 +611,19 @@ export function createProbe(win) {
     return isToggle ? Math.max(own, ...labels.map((l) => l.getBoundingClientRect().height)) : own;
   }
 
+  /** 입력란과 선택 상자는 안에 글자가 없거나 선택지가 모두 섞여 나오므로 라벨로 부릅니다. */
+  function controlName(el) {
+    const isField = el.matches('input,select,textarea');
+    const names = [el.labels?.[0]?.textContent, el.getAttribute('aria-label'), el.placeholder, el.name];
+    return squash((isField ? names.find(Boolean) : el.textContent) || el.getAttribute('aria-label')).slice(0, 24);
+  }
+
+  /** 인용문은 24자까지만 쓰되, 끊긴 단어가 더 뒤에 있으면 앞을 줄여 그 단어가 보이게 합니다. */
+  function quoteAround(text, word) {
+    const end = text.indexOf(word) + word.length;
+    return end <= 24 ? text.slice(0, 24) : `…${text.slice(end - 24, end).replace(/^\S*\s/, '')}`;
+  }
+
   const clipsOverflow = (el) => win.getComputedStyle(el).overflowX !== 'visible';
 
   function measureViewport() {
@@ -645,7 +658,7 @@ export function createProbe(win) {
 
       if (el.matches(INTERACTIVE) && !el.disabled && !isInlineLink(el) && rect.width > 1) {
         const height = targetHeight(el);
-        if (height < 43.5) smallTargets.push({ ...item(), height: Math.round(height) });
+        if (height < 43.5) smallTargets.push({ ...item(), text: controlName(el), height: Math.round(height) });
       }
 
       const ownText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.data.trim());
@@ -653,7 +666,7 @@ export function createProbe(win) {
         const fontSize = parseFloat(win.getComputedStyle(el).fontSize);
         if (fontSize < 14) smallFonts.push({ ...item(), fontSize: round1(fontSize) });
         const brokenWord = findBrokenWord(el);
-        if (brokenWord) badHangulWrap.push({ ...item(), brokenWord, wordBreak: win.getComputedStyle(el).wordBreak });
+        if (brokenWord) badHangulWrap.push({ ...item(), text: quoteAround(squash(el.textContent), brokenWord.replace(' / ', '')), brokenWord, wordBreak: win.getComputedStyle(el).wordBreak });
       }
     }
     return { overflowPx, clipped, smallTargets, smallFonts, badHangulWrap };

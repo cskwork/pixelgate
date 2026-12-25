@@ -369,7 +369,23 @@ textarea:user-invalid {
   font-weight: 600;
   font-size: 0.9375rem;
   cursor: pointer;
+  justify-content: space-between;
+  gap: 1rem;
 }
+
+/* display: flex가 기본 삼각형을 지우므로 펼침 표시를 따로 그립니다. */
+.disclosure summary::-webkit-details-marker { display: none; }
+.disclosure summary::after {
+  content: "";
+  flex: none;
+  inline-size: 0.5625rem;
+  block-size: 0.5625rem;
+  margin-inline-end: 0.25rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+.disclosure[open] summary::after { transform: translateY(25%) rotate(225deg); }
 
 .disclosure-body {
   padding-block: 0.5rem 1rem;
@@ -493,9 +509,9 @@ textarea:user-invalid {
 }
 
 .issue-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
   gap: 0.5rem;
 }
 
@@ -529,14 +545,74 @@ textarea:user-invalid {
   max-block-size: 18rem;
 }
 
-/* Report Viewer Frame */
+/* 저장된 리포트 */
+.report-layout {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: 1.5rem;
+  block-size: calc(100dvh - 9.5rem);
+  min-block-size: 28rem;
+}
+
+.report-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-block-size: 0;
+}
+
+.report-history h2 { font-size: 1.0625rem; }
+
+.report-history ol {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.report-history li + li { border-block-start: 1px solid var(--border-subtle); }
+
+.report-history a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.125rem 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.report-history a:hover { background: var(--bg-hover); }
+.report-history a:focus-visible { outline-offset: -2px; }
+.report-history a[aria-current] { background: var(--accent-soft); }
+
+.history-when { font-weight: 700; font-size: 0.9375rem; }
+.history-outcome { font-size: 0.9375rem; font-weight: 600; color: var(--text-secondary); }
+.history-outcome.is-fail { color: var(--status-destructive); }
+.history-outcome.is-pass { color: var(--status-success); }
+.history-outcome.is-review { color: var(--status-warning); }
+
+.history-name {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .report-frame {
   inline-size: 100%;
-  block-size: 76dvh;
+  block-size: 100%;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-canvas);
 }
+
+#report-error { margin-block-end: 1rem; }
 
 /* Pricing Grid */
 .pricing-grid {
@@ -669,11 +745,17 @@ textarea:user-invalid {
   .audit-layout {
     grid-template-columns: 1fr;
   }
+  .report-layout {
+    grid-template-columns: minmax(0, 1fr);
+    block-size: auto;
+  }
+  .report-history ol { max-block-size: 13rem; }
+  .report-frame { block-size: 80dvh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 100ms !important;
-    transform: none !important;
   }
+  .modal { transform: none !important; }
 }

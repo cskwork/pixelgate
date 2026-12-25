@@ -2,6 +2,9 @@
  * DESIGN.md (§1–§6) 기준을 준수하는 단일 HTML + PDF 인쇄용 한글 검수 리포트 생성기.
  */
 
+import { SEVERITIES } from './plain.mjs';
+import { TOUCH_MAX_WIDTH } from './rules.mjs';
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -11,14 +14,8 @@ function esc(str) {
     .replace(/'/g, '&#39;');
 }
 
-const SEV_META = {
-  critical: { label: '치명', cls: 'sev-critical' },
-  major: { label: '주요', cls: 'sev-major' },
-  minor: { label: '참고', cls: 'sev-minor' }
-};
-
 const VERDICT = {
-  fail: { title: (s) => `수정할 결함이 ${s.totalIssues}건 있습니다`, cls: 'v-fail', empty: '' },
+  fail: { title: (s) => `고칠 결함이 ${s.totalIssues}건 있습니다`, cls: 'v-fail', empty: '' },
   review: { title: () => '사람의 확인이 필요합니다', cls: 'v-review', empty: '수정할 결함은 찾지 못했습니다. 다만 판정을 보류한 항목이 있거나 비교한 항목이 없어 통과로 처리하지 않았습니다.' },
   pass: { title: () => '비교한 항목이 모두 통과했습니다', cls: 'v-pass', empty: '비교한 항목에서 불일치를 찾지 못했습니다.' }
 };
@@ -45,12 +42,12 @@ function renderPins(issues, width, height) {
   const boxes = [];
   const numbers = [];
   for (const group of spots.values()) {
-    for (const [order, { pin, index, severity, label }] of group.entries()) {
+    for (const [order, { pin, index, severity, plain }] of group.entries()) {
       const x = Math.max(0, pin.x);
       const y = Math.max(0, pin.y);
-      const cls = SEV_META[severity].cls;
+      const cls = `sev-${severity}`;
       boxes.push(`<div class="pin-box ${cls}" style="left:${pct(x, width)};top:${pct(y, height)};width:${pct(Math.min(width - x, pin.width), width)};height:${pct(Math.min(height - y, pin.height), height)}"></div>`);
-      numbers.push(`<span class="pin-num ${cls}" title="#${index} ${esc(label)}" style="left:calc(max(0px, ${pct(x, width)} - ${group.length * 26}px) + ${order * 26}px);top:${pct(y, height)}">${index}</span>`);
+      numbers.push(`<a class="pin-num ${cls}" id="pin-${index}" href="#issue-${index}" title="${esc(plain.text)}" aria-label="${index}번 설명 보기" style="left:calc(max(0px, ${pct(x, width)} - ${group.length * 26}px) + ${order * 26}px);top:${pct(y, height)}">${index}</a>`);
     }
   }
   return boxes.concat(numbers).join('');
@@ -69,29 +66,43 @@ function renderComparison(comparison) {
       </section>`;
 }
 
+const isHex = (value) => /^#[0-9A-F]{6}$/i.test(value);
+const valueChip = (label, value, cls = '') => `<div class="value ${cls}"><dt>${label}</dt><dd>${isHex(value) ? `<i class="swatch" style="background:${value}"></i>` : ''}${esc(value)}</dd></div>`;
+
+/** 쉬운 문장과 비교값을 먼저 보여 주고, 선택자와 CSS 값은 개발자용 칸으로 모읍니다. */
+function renderIssue(issue, { isNew, hasPin }) {
+  const { plain, index, severity } = issue;
+  return `<li class="issue-row" id="issue-${index}">
+          <span class="issue-idx sev-${severity}">${index}</span>
+          <div class="issue-body">
+            <h3>${esc(plain.text)}</h3>
+            <p class="issue-meta"><span class="sev-tag sev-${severity}">${SEVERITIES[severity].label}</span>${isNew ? '<span class="status-pill st-fail">새로 생김</span>' : ''}<span>너비 ${esc(plain.widths)}</span>${plain.limit ? `<span>${esc(plain.limit)}를 넘음</span>` : ''}${hasPin ? `<a href="#pin-${index}">그림에서 보기</a>` : ''}</p>
+            <dl class="values">${valueChip(plain.basis, plain.expected)}${plain.actual ? valueChip('화면', plain.actual, 'v-actual') : ''}</dl>
+            <div class="dev">
+              <strong>개발자용</strong>
+              <p>${esc(issue.fixHint)}</p>${issue.requirement || issue.fixHint.includes(issue.selector) ? '' : `
+              <p>선택자: ${esc(issue.selector)}</p>`}
+            </div>
+          </div>
+        </li>`;
+}
+
 export function renderHtmlReport(audit) {
   const { meta, summary, issues, filteredNoise, undetermined, behaviorResults, viewportAudits, referenceImageDataUrl, primaryShotDataUrl, aiFixPrompt, comparison } = audit;
   const dateStr = new Date(meta.auditedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
+  // 두 그림의 배율이 다르면 더 큰 글자가 더 작아 보이므로, 원래 너비의 비율대로 나란히 놓습니다.
+  const referenceWidth = meta.referenceWidth || meta.primaryShot.width;
   const primaryLabel = `${meta.primaryShot.width}px`;
+  const primaryPins = renderPins(issues.filter((i) => !i.shot), meta.primaryShot.width, meta.primaryShot.height);
+  const viewportPins = (viewportAudits || []).map((v) => renderPins(issues.filter((i) => i.shot === `vp${v.width}`), v.width, v.height));
+  const pinned = [primaryPins, ...viewportPins].join('');
   const issuesRows = issues.length === 0
     ? `<p class="empty-note">${VERDICT[summary.verdict].empty}</p>`
-    : `<ol class="issue-list">${issues.map((i) => {
-        const sm = SEV_META[i.severity] || SEV_META.minor;
-        return `<li class="issue-row">
-          <div class="issue-head">
-            <span class="issue-idx">#${i.index}</span>
-            <span class="sev-tag ${sm.cls}">${sm.label}</span>
-            <strong class="issue-title">${esc(i.label)}</strong>${comparison?.newIndexes.includes(i.index) ? '<span class="status-pill st-fail">새로 생김</span>' : ''}
-            <span class="issue-meta">${esc(i.category)} · ${esc(i.viewports.join(', '))}</span>
-          </div>
-          <div class="issue-diff">
-            <div><span class="k">기준 (${esc(i.token)})</span><span class="v">${esc(i.expected)}</span></div>
-            <div><span class="k">실측 (${esc(i.selector)})</span><span class="v v-actual">${esc(i.actual)} (${esc(i.deltaText)})</span></div>
-          </div>
-          <p class="issue-hint">${esc(i.fixHint)}</p>
-        </li>`;
-      }).join('')}</ol>`;
+    : `<ol class="issue-list">${issues.map((i) => renderIssue(i, {
+        isNew: comparison?.newIndexes.includes(i.index),
+        hasPin: pinned.includes(`id="pin-${i.index}"`)
+      })).join('')}</ol>`;
 
   const behaviorRows = behaviorResults.length === 0
     ? `<p class="empty-note">입력된 요구사항 시나리오가 없습니다.</p>`
@@ -107,7 +118,7 @@ export function renderHtmlReport(audit) {
   const noiseRows = filteredNoise.length === 0
     ? `<p class="empty-note">허용오차 안이라서 제외한 차이가 없습니다.</p>`
     : `<ul class="noise-list">${filteredNoise.map((n) => `
-      <li><strong>${esc(n.label)} · ${esc(n.propertyLabel)}</strong>: 기준 ${esc(n.expected)}, 실측 ${esc(n.actual)}. ${esc(n.reason)}</li>`).join('')}</ul>`;
+      <li><strong>${esc(n.label)} · ${esc(n.propertyLabel)}</strong>: 시안 ${esc(n.expected)}, 화면 ${esc(n.actual)}. ${esc(n.reason)}</li>`).join('')}</ul>`;
 
   const reviewSection = undetermined.length === 0 ? '' : `
       <section>
@@ -115,19 +126,23 @@ export function renderHtmlReport(audit) {
         <p class="empty-note">근거가 부족해 결함으로도 통과로도 세지 않은 항목입니다. 직접 확인해 주세요.</p>
         <ul class="noise-list">${undetermined.map((u) => `<li><strong>${esc(u.label)} · ${esc(u.propertyLabel)}</strong>: ${esc(u.reason)}</li>`).join('')}</ul>
       </section>`;
+  const scope = `시안과 화면을 비교하고, 화면 너비 ${meta.viewports.length}가지(${meta.viewports.join(', ')}px)${behaviorResults.length ? `와 요구사항 ${behaviorResults.length}개를` : '를'} 확인한 결과입니다.`;
+  const severityGuide = issues.length === 0 ? '' : `<dl class="sev-guide">${Object.entries(SEVERITIES).map(([key, s]) => `
+        <div><dt class="sev-${key}">${s.label} ${summary[`${key}Count`]}건</dt><dd><strong>${s.order}</strong> ${s.guide}</dd></div>`).join('')}
+      </dl>`;
   const notices = (meta.notices || []).map((n) => `<p class="notice">${esc(n)}</p>`).join('');
 
-  const viewportCards = (viewportAudits || []).map((v) => `
+  const viewportCards = (viewportAudits || []).map((v, i) => `
     <figure class="vp-card">
       <div class="vp-head">
         <strong>${esc(v.label)}</strong>
         <span class="status-pill ${v.overflowPx > 0 ? 'st-fail' : 'st-pass'}">${v.overflowPx > 0 ? `가로 +${v.overflowPx}px 넘침` : '가로 넘침 없음'}</span>
       </div>
       <div class="shot-stage">
-        <img src="${v.screenshotDataUrl}" alt="${esc(v.label)} 화면 캡처" loading="lazy" />
-        ${renderPins(issues.filter((i) => i.shot === `vp${v.width}`), v.width, v.height)}
+        <img src="${v.screenshotDataUrl}" alt="${esc(v.label)} 화면 캡처" width="${v.width}" height="${v.height}" />
+        ${viewportPins[i]}
       </div>
-      <figcaption>터치 영역 부족 ${v.smallTargets.length}건 · 단어 중간 줄바꿈 ${v.badHangulWrap.filter((b) => b.wordBreak !== 'keep-all').length}건 · 14px 미만 글자 ${v.smallFonts.length}건</figcaption>
+      <figcaption>${v.width <= TOUCH_MAX_WIDTH ? `터치 영역 부족 ${v.smallTargets.length}건 · ` : ''}단어 중간 줄바꿈 ${v.badHangulWrap.filter((b) => b.wordBreak !== 'keep-all').length}건 · 14px 미만 글자 ${v.smallFonts.length}건</figcaption>
     </figure>`).join('');
 
   return `<!DOCTYPE html>
@@ -155,6 +170,8 @@ export function renderHtmlReport(audit) {
       --success-soft: color-mix(in oklab, #18753A 10%, transparent);
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
     body {
       margin: 0;
       background: var(--bg-subtle);
@@ -220,19 +237,24 @@ export function renderHtmlReport(audit) {
       color: #FFFFFF;
       border-color: transparent;
     }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .scope { margin: 0.25rem 0 0; color: var(--text-secondary); }
+    .sev-guide { margin: 1.25rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+    .sev-guide > div { padding: 1rem 1.125rem; border: 1px solid var(--border-subtle); border-radius: 0.75rem; }
+    .sev-guide dt { display: inline-block; padding: 0.125rem 0.75rem; border-radius: 999px; font-weight: 700; }
+    .sev-guide dd { margin: 0.625rem 0 0; font-size: 0.9375rem; line-height: 1.55; color: var(--text-secondary); }
+    .sev-guide dd strong { display: block; color: var(--text-primary); }
     .summary-strip {
       display: flex;
       flex-wrap: wrap;
-      gap: 1.5rem 2.5rem;
+      gap: 1rem 2.5rem;
       padding-block: 1.25rem;
       border-block-end: 1px solid var(--border-subtle);
     }
-    .metric { display: flex; flex-direction: column; gap: 0.25rem; }
+    .metric { display: flex; flex-direction: column; gap: 0.125rem; }
     .metric .label { font-size: 0.9375rem; color: var(--text-secondary); }
-    .metric .val { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-    .metric .val.danger { color: var(--destructive); }
-    .metric .val.good { color: var(--success); }
+    .metric .val { font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+    .metric small { font-size: 0.9375rem; font-weight: 500; color: var(--text-secondary); }
     section { margin-block-start: 2.25rem; }
     h2 {
       margin: 0 0 1rem;
@@ -241,11 +263,14 @@ export function renderHtmlReport(audit) {
       letter-spacing: -0.02em;
     }
     .compare-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      display: flex;
+      align-items: flex-start;
       gap: 1.5rem;
     }
+    /* 안쪽 여백과 테두리를 뺀 나머지를 그림의 원래 너비 비율대로 나눕니다. */
     .shot-frame {
+      flex: var(--shown) 1 calc(2rem + 2px);
+      min-inline-size: 0;
       margin: 0;
       background: var(--bg-subtle);
       border-radius: 0.75rem;
@@ -287,22 +312,47 @@ export function renderHtmlReport(audit) {
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      text-decoration: none;
+      scroll-margin-block: 40vh;
     }
+    /* 옆 번호와 겹치지 않는 위아래로만 누를 자리를 넓힙니다. */
+    .pin-num::after { content: ""; position: absolute; inset: -10px 0; }
+    .pin-num:hover, .pin-num:target { box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 6px var(--text-primary); z-index: 1; }
     .pin-num.sev-major { background: var(--warning); color: #FFFFFF; }
     .pin-box.sev-minor { border-color: var(--accent); }
     .pin-num.sev-minor { background: var(--accent); color: #FFFFFF; }
     .issue-list, .behavior-list { list-style: none; margin: 0; padding: 0; }
     .issue-row {
-      padding-block: 1.125rem;
+      display: grid;
+      grid-template-columns: 2rem minmax(0, 1fr);
+      gap: 1rem;
+      padding: 1.5rem 0.75rem;
       border-block-end: 1px solid var(--border-subtle);
+      scroll-margin-block-start: 1rem;
     }
-    .issue-head {
+    .issue-row:target { background: var(--accent-soft); border-radius: 0.75rem; }
+    .issue-idx {
+      inline-size: 2rem;
+      block-size: 2rem;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .issue-idx.sev-critical { background: var(--destructive); color: #FFFFFF; }
+    .issue-idx.sev-major { background: var(--warning); color: #FFFFFF; }
+    .issue-idx.sev-minor { background: var(--accent); color: #FFFFFF; }
+    .issue-body h3 { margin: 0; font-size: 1.1875rem; line-height: 1.5; letter-spacing: -0.015em; }
+    .issue-meta {
+      margin: 0.375rem 0 0;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem 0.75rem;
+      gap: 0.25rem 0.875rem;
+      font-size: 0.9375rem;
+      color: var(--text-secondary);
     }
-    .issue-idx { font-weight: 700; color: var(--text-secondary); font-size: 0.9375rem; }
+    .issue-meta a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--accent); font-weight: 600; text-underline-offset: 0.2em; }
     .sev-tag, .status-pill {
       display: inline-block;
       padding: 0.125rem 0.625rem;
@@ -315,22 +365,23 @@ export function renderHtmlReport(audit) {
     .sev-minor { background: var(--accent-soft); color: var(--accent); }
     .st-review { background: var(--warning-soft); color: var(--warning); }
     .st-pass { background: var(--success-soft); color: var(--success); }
-    .issue-title { font-size: 1.0625rem; }
-    .issue-meta { font-size: 0.9375rem; color: var(--text-secondary); margin-inline-start: auto; }
-    .issue-diff {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 0.75rem;
-      margin-block: 0.75rem;
-      padding: 0.875rem 1rem;
+    .values { margin: 0.5rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; }
+    .value { display: flex; align-items: baseline; gap: 0.625rem; min-inline-size: 0; }
+    .value dt { flex: none; color: var(--text-secondary); }
+    .value dd { margin: 0; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+    .value.v-actual dd { color: var(--destructive); }
+    .swatch { display: inline-block; inline-size: 1.125rem; block-size: 1.125rem; margin-inline-end: 0.5rem; border-radius: 0.25rem; vertical-align: -0.1875rem; box-shadow: inset 0 0 0 1px var(--border-subtle); }
+    .dev {
+      margin-block-start: 1rem;
+      padding: 0.75rem 1rem;
       background: var(--bg-subtle);
       border-radius: 0.5rem;
       font-size: 0.9375rem;
+      color: var(--text-secondary);
+      overflow-wrap: anywhere;
     }
-    .issue-diff .k { display: block; color: var(--text-secondary); font-size: 0.875rem; }
-    .issue-diff .v { font-weight: 600; font-family: "SF Mono", ui-monospace, Menlo, monospace; }
-    .issue-diff .v-actual { color: var(--destructive); }
-    .issue-hint { margin: 0; font-size: 0.9375rem; color: var(--text-secondary); max-inline-size: 72ch; }
+    .dev p { margin: 0.125rem 0 0; }
+    .dev strong { font-size: 0.875rem; }
     .behavior-row {
       display: flex;
       align-items: flex-start;
@@ -359,7 +410,10 @@ export function renderHtmlReport(audit) {
       border-radius: 0.75rem;
       padding: 1rem 1.25rem;
     }
-    summary { font-weight: 600; cursor: pointer; min-block-size: 44px; display: flex; align-items: center; }
+    summary { font-weight: 600; cursor: pointer; min-block-size: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; flex: none; inline-size: 0.625rem; block-size: 0.625rem; margin-inline-end: 0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-25%) rotate(45deg); }
+    details[open] > summary::after { transform: translateY(25%) rotate(225deg); }
     .noise-list { margin: 0.75rem 0 0; padding-inline-start: 1.25rem; font-size: 0.9375rem; color: var(--text-secondary); }
     .noise-list li { margin-block: 0.375rem; }
     .prompt-box {
@@ -376,25 +430,37 @@ export function renderHtmlReport(audit) {
       color: var(--text-primary);
     }
     .empty-note { color: var(--text-secondary); margin: 0; }
-    .verdict { margin: 1.5rem 0 0; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
+    .lede { margin-block: -0.75rem 1rem; }
+    .verdict { margin: 1.5rem 0 0; font-size: 1.625rem; line-height: 1.35; font-weight: 700; letter-spacing: -0.02em; }
     .v-fail { color: var(--destructive); }
     .v-review { color: var(--warning); }
     .v-pass, .good { color: var(--success); }
     .notice { margin: 0.75rem 0 0; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--warning-soft); color: var(--warning); font-size: 0.9375rem; }
     .compare-line { margin: 0; }
     h3 { margin: 1rem 0 0; font-size: 1rem; }
-    .meta-line, .issue-diff .v { overflow-wrap: anywhere; }
+    .meta-line { overflow-wrap: anywhere; }
+    @media (max-width: 42em) {
+      .compare-grid { flex-direction: column; }
+      .shot-frame { flex: none; inline-size: 100%; }
+      .shot-frame .shot-stage { inline-size: calc(100% * var(--shown) / var(--widest)); }
+    }
     @media (max-width: 40em) {
       .sheet { padding: 0; }
       .paper { border-radius: 0; box-shadow: none; padding: 1.25rem 1rem 2rem; }
-      .issue-meta { margin-inline-start: 0; inline-size: 100%; }
+      .sev-guide { grid-template-columns: minmax(0, 1fr); gap: 0; }
+      .sev-guide > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: start; padding: 0.75rem 0; border: 0; border-block-start: 1px solid var(--border-subtle); border-radius: 0; }
+      .sev-guide dd { margin: 0; }
+      .issue-row { gap: 0.75rem; padding-inline: 0; }
     }
     @media print {
+      /* 배경 인쇄를 끈 PDF에서도 번호와 심각도 색이 남아야 그림과 설명을 이을 수 있습니다. */
+      * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      h2, h3 { break-after: avoid; }
       .issue-row, .vp-card, .behavior-row { break-inside: avoid; }
       body { background: #FFFFFF; }
       .sheet { padding: 0; max-inline-size: none; }
       .paper { box-shadow: none; padding: 0; }
-      .top-actions, #copy-prompt-btn { display: none; }
+      .top-actions, #copy-prompt-btn, .issue-meta a, .screen-only { display: none; }
     }
   </style>
 </head>
@@ -414,60 +480,63 @@ export function renderHtmlReport(audit) {
 
       <p class="verdict ${VERDICT[summary.verdict].cls}">${VERDICT[summary.verdict].title(summary)}</p>
       ${notices}
+      <p class="scope">${esc(scope)}</p>
+      ${severityGuide}
       <div class="summary-strip">
-        <div class="metric"><span class="label">비교 항목 통과율</span><span class="val">${summary.passRate}%</span></div>
-        <div class="metric"><span class="label">수정 필요 (치명·주요·참고)</span><span class="val ${summary.totalIssues ? 'danger' : ''}">${summary.totalIssues}건 (${summary.criticalCount}/${summary.majorCount}/${summary.minorCount})</span></div>
-        <div class="metric"><span class="label">제외한 1px 오탐</span><span class="val">${summary.filteredNoiseCount}건</span></div>
+        <div class="metric"><span class="label">확인한 항목 가운데 통과</span><span class="val">${summary.checkedCount}개 중 ${summary.passedCount}개 <small>${summary.passRate}%</small></span></div>
+        <div class="metric"><span class="label">버튼·입력 동작 통과</span><span class="val">${summary.behaviorTotalCount}개 중 ${summary.behaviorPassedCount}개</span></div>
+        <div class="metric"><span class="label">작은 차이라서 제외</span><span class="val">${summary.filteredNoiseCount}건</span></div>
         <div class="metric"><span class="label">판정 보류</span><span class="val">${summary.undeterminedCount}건</span></div>
-        <div class="metric"><span class="label">동작 요구사항 통과</span><span class="val">${summary.behaviorPassedCount}/${summary.behaviorTotalCount}</span></div>
       </div>
 
       ${renderComparison(comparison)}
 
       <section>
-        <h2>1. 시안 대조 및 오차 핀 위치 (${primaryLabel} 기준)</h2>
-        <div class="compare-grid">
-          <figure class="shot-frame">
-            <figcaption>피그마 기준 시안</figcaption>
+        <h2>시안과 실제 화면 (너비 ${primaryLabel})</h2>${primaryPins ? '\n        <p class="empty-note lede screen-only">번호를 누르면 그 결함의 설명으로 이동합니다.</p>' : ''}
+        <div class="compare-grid" style="--widest:${Math.max(referenceWidth, meta.primaryShot.width)}">
+          <figure class="shot-frame" style="--shown:${referenceWidth}">
+            <figcaption>시안: 이렇게 만들기로 한 화면</figcaption>
             <div class="shot-stage">
               ${referenceImageDataUrl ? `<img src="${referenceImageDataUrl}" alt="피그마 기준 시안" />` : `<p class="empty-note" style="padding:1.5rem;">시안 이미지가 첨부되지 않았습니다.</p>`}
             </div>
           </figure>
-          <figure class="shot-frame">
-            <figcaption>실제 구현 화면 (불일치 번호 핀 표시)</figcaption>
+          <figure class="shot-frame" style="--shown:${meta.primaryShot.width}">
+            <figcaption>실제로 만든 화면</figcaption>
             <div class="shot-stage">
-              <img src="${primaryShotDataUrl}" alt="실제 구현 화면 캡처" />
-              ${renderPins(issues.filter((i) => !i.shot), meta.primaryShot.width, meta.primaryShot.height)}
+              <img src="${primaryShotDataUrl}" alt="실제 구현 화면 캡처" width="${meta.primaryShot.width}" height="${meta.primaryShot.height}" />
+              ${primaryPins}
             </div>
           </figure>
         </div>
       </section>
 
       <section>
-        <h2>2. 실제 수정이 필요한 불일치 항목 (${summary.totalIssues}건)</h2>
+        <h2>고칠 결함 ${summary.totalIssues}건</h2>
         ${issuesRows}
       </section>
 
       <section>
-        <h2>3. 요구사항 및 동작 스모크 테스트 (${summary.behaviorPassedCount}/${summary.behaviorTotalCount})</h2>
+        <h2>버튼·입력 동작 확인</h2>
         ${behaviorRows}
       </section>
 ${reviewSection}
 
       <section>
-        <h2>4. 해상도별 화면 캡처</h2>
+        <h2>너비별 화면</h2>
         <div class="vp-grid">${viewportCards}</div>
       </section>
 
       <section>
         <details>
-          <summary>허용오차 안이라서 제외한 차이 (${summary.filteredNoiseCount}건)</summary>
+          <summary>작은 차이라서 제외한 항목 ${summary.filteredNoiseCount}건</summary>
+          <p class="empty-note">허용오차는 ${esc(meta.toleranceLabel)}입니다. 이 범위 안의 차이는 결함으로 세지 않습니다.</p>
           ${noiseRows}
         </details>
       </section>
 
       <section>
-        <h2>5. 개발자 전달용 AI 수정 지시서 (클로드 코드·커서 붙여넣기용)</h2>
+        <h2>개발자에게 전달할 AI 수정 지시서</h2>
+        <p class="empty-note lede">개발자에게 보내거나 클로드 코드·커서에 그대로 붙여 넣으세요.</p>
         <div class="prompt-box">
           <button type="button" class="primary" id="copy-prompt-btn">수정 지시서 전체 복사</button>
           <pre id="ai-fix-prompt">${esc(aiFixPrompt)}</pre>

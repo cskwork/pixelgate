@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>픽셀게이트 — 1px 오탐 없는 피그마 시안·요구사항·동작 3중 검수</title>
-  <meta name="description" content="피그마 시안, 요구사항, 실제 구현 화면을 로컬에서 3중 대조해 1px 오탐을 거르고 한글 검수 리포트(HTML/PDF)와 AI 수정 지시서·경량 MCP를 1분 안에 생성합니다." />
-  <meta property="og:title" content="픽셀게이트 (PixelGate) — 1px 오탐 없는 피그마 3중 검수" />
-  <meta property="og:description" content="로컬 우선 3중 QA 검수 · 한글 납품 리포트(HTML/PDF) · 클로드 코드/커서 AI 수정 지시서 · 경량 MCP" />
+  <title>픽셀게이트: 디자인과 다르게 만들어진 곳을 찾아 주는 검수 도구</title>
+  <meta name="description" content="피그마 시안과 실제로 만든 웹 화면을 내 PC에서 비교해 고칠 곳을 한글 리포트로 정리합니다. 1px처럼 작은 차이는 넘어가고 버튼과 입력 동작까지 확인합니다." />
+  <meta property="og:title" content="픽셀게이트: 디자인과 다르게 만들어진 곳을 찾아 줍니다" />
+  <meta property="og:description" content="시안과 실제 화면을 비교해 고칠 곳만 한글 리포트와 AI 수정 지시서로 정리하는 로컬 도구" />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
@@ -35,12 +35,12 @@
     <section class="hero">
       <div class="container">
         <div class="hero-copy">
-          <h1>1px 차이는 넘기고, 진짜 고칠 결함만 찾습니다</h1>
+          <h1>디자인과 다르게 만들어진 곳을 찾아 줍니다</h1>
           <div>
-            <p class="lead">픽셀게이트는 피그마 시안, 요구사항, 실제 동작을 내 PC에서 대조하고 한글 검수 리포트와 AI 수정 지시서를 만듭니다. 아래 화면의 값을 바꾸면 이 브라우저에서 바로 다시 검수합니다.</p>
+            <p class="lead">디자인 시안과 실제로 만든 웹 화면을 비교해 고칠 곳만 리포트로 정리합니다. 개발자와 검수 담당자를 위한 도구이며, 1px처럼 작은 차이는 넘어갑니다.</p>
             <div class="hero-cta">
-              <a class="btn-primary" href="#install">내 PC에 설치하기</a>
-              <a class="btn-secondary" href="/samples/commerce-report.html" target="_blank" rel="noopener noreferrer">전체 리포트 보기</a>
+              <a class="btn-primary cta-install" href="#install">내 PC에 설치하기</a>
+              <a class="btn-secondary cta-report" href="/samples/commerce-report.html">전체 리포트 보기</a>
             </div>
           </div>
         </div>
@@ -59,8 +59,14 @@
                 <label><input type="radio" name="pg-tolerance" value="strict" /><span>±1px</span></label>
                 <label><input type="radio" name="pg-tolerance" value="standard" checked /><span>±2px</span></label>
                 <label><input type="radio" name="pg-tolerance" value="relaxed" /><span>±4px</span></label>
+                <small>글자 크기는 <output id="pg-font-tolerance">±1px</output></small>
               </fieldset>
             </div>
+            <figure class="pg-reference" id="pg-reference">
+              <figcaption>시안</figcaption>
+              <div><img id="pg-reference-image" alt="시안: 파란 구매 버튼과 넓은 버튼 간격" /></div>
+            </figure>
+            <p class="pg-stage-label">실제로 만든 화면</p>
             <div class="pg-stage" id="pg-stage">
               <div class="pg-canvas" id="pg-canvas">
                 <iframe id="pg-frame" src="/samples/commerce-demo.html" title="검수 대상 데모 화면: 커머스 상품 상세" inert></iframe>
@@ -68,6 +74,7 @@
               </div>
             </div>
             <div class="pg-knobs">
+              <p>값을 바꾸면 바로 다시 검수합니다.</p>
               <div class="knob"><label for="pg-title">제목 글자 크기 <small>시안 24px</small></label><output for="pg-title"></output><input type="range" id="pg-title" min="20" max="32" /></div>
               <div class="knob"><label for="pg-height">구매 버튼 높이 <small>시안 48px</small></label><output for="pg-height"></output><input type="range" id="pg-height" min="36" max="56" /></div>
               <div class="knob"><label for="pg-gap">버튼 간격 <small>시안 12px</small></label><output for="pg-gap"></output><input type="range" id="pg-gap" min="0" max="20" /></div>
@@ -85,6 +92,7 @@
               <div role="status">
                 <h2 id="pg-verdict">검수 결과</h2>
                 <p id="pg-counts">체험판을 실행하려면 자바스크립트가 필요합니다.</p>
+                <p id="pg-scope" hidden><strong>너비 <span id="pg-scope-width">1280px</span> 하나만 본 결과입니다.</strong> 전체 리포트는 처음 상태를 너비 네 가지와 버튼 동작까지 검사해 <span id="report-count">11</span>건입니다.</p>
               </div>
               <div class="pg-presets">
                 <button type="button" class="btn-secondary" id="pg-repaired">모두 고치기</button>
@@ -92,7 +100,7 @@
               </div>
             </div>
             <ul class="pg-list" id="pg-list" tabindex="0" aria-label="검수 항목"></ul>
-            <p class="quiet-note">검수용으로 만든 데모 화면입니다. 요구사항의 클릭과 입력은 로컬 도구에서 실행합니다.</p>
+            <button type="button" class="btn-secondary" id="pg-more" aria-controls="pg-list" aria-expanded="false"></button>
           </div>
         </div>
       </div>
@@ -165,7 +173,7 @@
             <pre class="code-block" id="sample-prompt-code"><!-- sample-prompt:start --># 픽셀게이트 AI 수정 지시서
 - 대상 화면: http://127.0.0.1:4173/demo/commerce
 - 기준 시안: 커머스 상품 상세페이지 (피그마 기준 시안 v2.4) (demo://commerce-detail)
-- 허용오차 기준: 표준 권장 (±2px) (허용오차 안의 차이 4건은 제외됨)
+- 허용오차 기준: 표준 권장 (±2px, 글자 크기 ±1px) (허용오차 안의 차이 4건은 제외됨)
 - 수정 대상: 총 11건 (치명 5 · 주요 2 · 참고 4)
 
 ## 작업 지침
@@ -174,47 +182,58 @@
 3. 수정 완료 후 375·768·1280·1440px 해상도와 실패했던 동작 시나리오를 다시 확인하세요.
 
 ## 수정 체크리스트
-1. [치명 / 치수·여백 불일치] 장바구니·구매 버튼 그룹
+1. [치명 / 치수·여백 불일치] 장바구니·구매 버튼 묶음
+   - 문제: 장바구니·구매 버튼 묶음의 요소 사이 간격이 시안보다 8px 좁습니다.
    - 대상 선택자: `[data-qa-id="cta-group"]` (해상도: 1280px)
    - 기준값(space/cta-gap): 12px → 현재 실측값: 4px (-8px)
    - 수정 방법: [data-qa-id="cta-group"]의 gap 값을 4px에서 12px(space/cta-gap)로 맞추세요.
-2. [치명 / 토큰·스타일 불일치] 바로 구매하기 버튼 (Primary CTA)
+2. [치명 / 토큰·스타일 불일치] 바로 구매하기 버튼
+   - 문제: 바로 구매하기 버튼의 배경색이 시안과 다릅니다.
    - 대상 선택자: `[data-qa-id="btn-buy"]` (해상도: 1280px)
    - 기준값(color/accent-primary): #0066CC → 현재 실측값: #6D28D9 (색상 편차 Δ126)
    - 수정 방법: [data-qa-id="btn-buy"]의 background-color 값을 #6D28D9에서 #0066CC(color/accent-primary)로 맞추세요.
 3. [치명 / 치수·여백 불일치] 쿠폰 적용 버튼
+   - 문제: 쿠폰 적용 버튼의 높이가 시안보다 10px 낮습니다.
    - 대상 선택자: `[data-qa-id="btn-coupon"]` (해상도: 1280px)
    - 기준값(control/height-secondary): 44px → 현재 실측값: 34px (-10px)
    - 수정 방법: [data-qa-id="btn-coupon"]의 height 값을 34px에서 44px(control/height-secondary)로 맞추세요.
 4. [치명 / 요구사항·동작 불일치] [입력] 수량=0 후 바로 구매하기 -&gt; 수량은 1개 이상 입력해 주세요
+   - 문제: "수량=0" 입력 후 "바로 구매하기" 클릭 뒤 "수량은 1개 이상 입력해 주세요" 문구가 나타나지 않았습니다.
    - 대상 선택자: `바로 구매하기` (해상도: 1280px)
    - 기준값(behavior/spec): 수량은 1개 이상 입력해 주세요 → 현재 실측값: "수량=0" 입력 후 "바로 구매하기" 클릭 뒤 "수량은 1개 이상 입력해 주세요" 문구가 나타나지 않았습니다. (동작 실패)
    - 수정 방법: 요구사항대로 동작하도록 이벤트 처리와 상태 안내 문구를 구현하세요.
 5. [치명 / 반응형 레이아웃 깨짐] 모바일 375px 가로 스크롤 넘침
+   - 문제: 375px 너비에서 화면이 옆으로 69px 넘칩니다.
    - 대상 선택자: `div.photo` (해상도: 375px)
    - 기준값(layout/viewport-375): 0px → 현재 실측값: +69px (+69px 넘침)
    - 수정 방법: 375px 화면에서 가로로 69px 넘칩니다. div.photo의 고정 너비를 max-width: 100%로 바꾸거나 반응형 배치를 적용하세요.
-6. [주요 / 치수·여백 불일치] 상품 제목 (Heading)
+6. [주요 / 치수·여백 불일치] 상품 제목
+   - 문제: 상품 제목의 글자가 시안보다 4px 큽니다.
    - 대상 선택자: `[data-qa-id="product-title"]` (해상도: 1280px)
    - 기준값(typo/title-lg): 24px → 현재 실측값: 28px (+4px)
    - 수정 방법: [data-qa-id="product-title"]의 font-size 값을 28px에서 24px(typo/title-lg)로 맞추세요.
-7. [주요 / 한글 타이포그래피] 상품 제목 (Heading)
+7. [주요 / 한글 타이포그래피] 상품 제목
+   - 문제: 상품 제목의 단어 "세트"가 375px 너비에서 두 줄로 나뉩니다.
    - 대상 선택자: `[data-qa-id="product-title"]` (해상도: 1280px, 375px, 768px)
-   - 기준값(typo/title-lg): keep-all → 현재 실측값: break-all (한글 어절 깨짐 위험)
+   - 기준값(typo/title-lg): keep-all → 현재 실측값: break-all (한글 어절 깨짐 위험, 375px에서 "세 / 트"로 끊김)
    - 수정 방법: [data-qa-id="product-title"]에 word-break: keep-all; overflow-wrap: break-word;를 적용해 한글 단어가 중간에 잘리지 않게 하세요.
-8. [참고 / 접근성·터치 타깃] 터치 영역 부족 (#qty-input)
+8. [참고 / 접근성·터치 타깃] 터치 영역 부족 (수량)
+   - 문제: "수량"의 누르는 영역이 권장 높이보다 4px 낮습니다.
    - 대상 선택자: `#qty-input` (해상도: 375px, 768px)
    - 기준값(a11y/min-target-44): &gt;= 44px → 현재 실측값: 40px (4px 부족)
    - 수정 방법: #qty-input 높이가 40px입니다. 손가락으로 누르기 쉽도록 44px 이상으로 키우세요.
-9. [참고 / 한글 타이포그래피] 한글 단어 중간 줄바꿈 (무료배송 · 내일(월) 도착 예정 · 10%)
+9. [참고 / 한글 타이포그래피] 한글 단어 중간 줄바꿈 (…내일(월) 도착 예정 · 10% 첫 구매)
+   - 문제: "…내일(월) 도착 예정 · 10% 첫 구매"의 단어 "구매"가 두 줄로 나뉩니다.
    - 대상 선택자: `[data-qa-id="delivery-meta"]` (해상도: 768px)
    - 기준값(typo/keep-all): keep-all → 현재 실측값: normal ("구 / 매"에서 줄바꿈)
    - 수정 방법: [data-qa-id="delivery-meta"]에 word-break: keep-all; overflow-wrap: break-word;를 적용해 한글 단어가 중간에 잘리지 않게 하세요.
 10. [참고 / 한글 타이포그래피] 한글 단어 중간 줄바꿈 (수량)
+   - 문제: 단어 "수량"이 두 줄로 나뉩니다.
    - 대상 선택자: `label` (해상도: 768px)
    - 기준값(typo/keep-all): keep-all → 현재 실측값: normal ("수 / 량"에서 줄바꿈)
    - 수정 방법: label에 word-break: keep-all; overflow-wrap: break-word;를 적용해 한글 단어가 중간에 잘리지 않게 하세요.
 11. [참고 / 한글 타이포그래피] 한글 단어 중간 줄바꿈 ((최소 1개 이상))
+   - 문제: "(최소 1개 이상)"의 단어 "이상"이 두 줄로 나뉩니다.
    - 대상 선택자: `div.qty-box &gt; span` (해상도: 768px)
    - 기준값(typo/keep-all): keep-all → 현재 실측값: normal ("이 / 상"에서 줄바꿈)
    - 수정 방법: div.qty-box &gt; span에 word-break: keep-all; overflow-wrap: break-word;를 적용해 한글 단어가 중간에 잘리지 않게 하세요.

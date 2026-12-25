@@ -105,6 +105,7 @@ export async function loadDesignSpec({ figmaUrl, figmaToken, signal }) {
     mode: 'figma-api',
     viewport: designViewport(frame),
     referenceImageDataUrl,
+    referenceWidth: Math.round(frame.absoluteBoundingBox?.width || 0) || null,
     figmaComments: (comments?.comments || [])
       .filter((c) => !c.resolved_at && c.message?.trim())
       .map((c) => c.message.trim()),

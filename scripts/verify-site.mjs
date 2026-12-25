@@ -113,6 +113,51 @@ try {
   const sampleTitle = await page.title();
   assert.ok(sampleTitle.includes('픽셀게이트'), `unexpected sample title: ${sampleTitle}`);
 
+  // '그림에서 보기'를 처음 한 번만 눌러도 번호가 화면 안에 있어야 하고, 끊긴 단어는 실제로 끊긴 너비의 그림으로 가야 한다
+  const links = await page.$$eval('.issue-meta a', (els) => els.map((el) => el.hash));
+  assert.ok(links.length > 0, '샘플 리포트에 그림으로 가는 링크가 없음');
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const hash of links) {
+    await page.goto('about:blank');
+    await page.goto(`${targetOrigin}/samples/commerce-report.html`, { waitUntil: 'load' });
+    await page.locator(`.issue-meta a[href="${hash}"]`).click();
+    await page.waitForFunction((h) => document.querySelector(h).matches(':target'), hash);
+    // 부드러운 스크롤이 멈출 때까지 기다린다
+    await page.evaluate(() => new Promise((resolve) => {
+      let last = -1;
+      const timer = setInterval(() => {
+        if (window.scrollY === last) { clearInterval(timer); resolve(); }
+        last = window.scrollY;
+      }, 150);
+    }));
+    const arrived = await page.evaluate((h) => {
+      const pin = document.querySelector(h);
+      const { top, bottom } = pin.getBoundingClientRect();
+      const text = document.querySelector(h.replace('pin', 'issue')).querySelector('h3').textContent;
+      return { inView: top >= 0 && bottom <= window.innerHeight, top: Math.round(top), brokenAt: text.match(/(\d+px) 너비에서 두 줄로/)?.[1], figure: pin.closest('figure').textContent };
+    }, hash);
+    assert.ok(arrived.inView, `${hash} 번호가 화면 밖에 있음(위에서 ${arrived.top}px)`);
+    if (arrived.brokenAt) assert.ok(arrived.figure.includes(arrived.brokenAt), `${hash}이 ${arrived.brokenAt}이 아닌 그림으로 감`);
+  }
+
+  // 시안과 실제 화면은 같은 배율이어야 크기 차이가 거꾸로 보이지 않는다
+  const sameScale = (a, b, where) => assert.ok(Math.abs(a / b - 1) < 0.01, `${where} 배율이 다름: 시안 ${a}, 화면 ${b}`);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [design, built] = await page.$$eval('.compare-grid img', (imgs) => imgs.map((img) => img.getBoundingClientRect().width / Number(img.getAttribute('width') || img.naturalWidth)));
+    sameScale(design, built, `리포트 ${width}px`);
+    await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+    if (width === 390) {
+      const scales = await page.evaluate(() => {
+        const img = document.querySelector('#pg-reference-image');
+        return [img.getBoundingClientRect().width / img.naturalWidth, document.querySelector('#pg-frame').getBoundingClientRect().width / 1280];
+      });
+      sameScale(...scales, '휴대폰 첫 화면');
+    }
+    await page.goto(`${targetOrigin}/samples/commerce-report.html`, { waitUntil: 'load' });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // 사이트에 실린 지시서는 샘플 리포트의 내용과 같아야 하고, 정답 화면 개수는 저장소와 같아야 한다
   const reportPrompt = await page.locator('#ai-fix-prompt').textContent();
   await page.goto(targetOrigin, { waitUntil: 'networkidle' });
@@ -122,6 +167,9 @@ try {
     const expected = CASES.filter((c) => kind === 'all' || c.kind === kind).length;
     assert.equal(await page.locator(`[data-case-count="${kind}"]`).textContent(), String(expected), `정답 화면 개수(${kind})`);
   }
+
+  const reportCount = await page.locator('#report-count').textContent();
+  assert.ok(reportPrompt.includes(`총 ${reportCount}건`), `첫 화면의 전체 리포트 건수(${reportCount})가 샘플과 다름`);
 
   // 번호가 표시한 요소의 글자를 가리지 않아야 한다
   for (const [width, height] of [[1440, 900], [390, 844]]) {
@@ -137,6 +185,26 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(targetOrigin, { waitUntil: 'networkidle' });
 
+  // 좁은 화면에서 붙어 있는 제목이 건수 설명을 덮거나 조절 줄이 칸 밖으로 잘리면 안 된다
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+    const { headBottom, textTop, cut } = await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('#pg-scope'));
+      const right = document.querySelector('.pg-bar').getBoundingClientRect().right;
+      return {
+        headBottom: document.querySelector('#pg-verdict').getBoundingClientRect().bottom,
+        textTop: Math.min(...[...range.getClientRects()].map((r) => r.top)),
+        cut: [...document.querySelectorAll('.pg-bar .seg span, .pg-bar .seg small')].filter((el) => el.getBoundingClientRect().right > right).map((el) => el.textContent)
+      };
+    });
+    assert.ok(textTop >= headBottom, `${width}px에서 제목(아래쪽 ${headBottom})이 건수 설명(위쪽 ${textTop})을 덮음`);
+    assert.deepEqual(cut, [], `${width}px에서 잘린 조절 항목`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(targetOrigin, { waitUntil: 'networkidle' });
+
   // 체험판: 처음 상태에는 결함이, 모두 고친 뒤에는 모든 너비에서 결함이 없어야 한다
   const verdict = page.locator('#pg-verdict');
   const setRange = (id, value) => page.locator(id).evaluate((el, v) => {
@@ -145,18 +213,28 @@ try {
   }, value);
   const verdictIs = (text) => page.waitForFunction((t) => document.querySelector('#pg-verdict').textContent === t, text, { timeout: 5000 })
     .catch(async () => assert.fail(`체험판 판정: "${text}" 기대, 실제 "${await verdict.textContent()}"`));
-  await verdictIs('수정할 결함 5건');
+  await verdictIs('고칠 결함 5건');
+  // 휴대폰에서도 같은 예시는 같은 건수로 시작하고, 시안과 결함 세 건을 먼저 보여 준다
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload({ waitUntil: 'networkidle' });
+  await verdictIs('고칠 결함 5건');
+  assert.equal(await page.locator('#pg-reference').isVisible(), true, '휴대폰에 시안이 보이지 않음');
+  assert.equal(await page.locator('#pg-list li:visible').count(), 3, '휴대폰에서 처음 보이는 결함 수');
+  await page.click('#pg-more');
+  assert.ok(await page.locator('#pg-list li:visible').count() > 3, '모두 보기가 목록을 펼치지 않음');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('#pg-repaired');
   for (const width of ['1280', '768', '375']) {
     await page.check(`input[name="pg-width"][value="${width}"]`, { force: true });
-    await verdictIs('수정할 결함이 없습니다');
+    await verdictIs('고칠 결함이 없습니다');
   }
   await setRange('#pg-title', 25);
-  await verdictIs('수정할 결함이 없습니다');
+  await verdictIs('고칠 결함이 없습니다');
   await setRange('#pg-title', 26);
-  await verdictIs('수정할 결함 1건');
+  await verdictIs('고칠 결함 1건');
+  assert.match(await page.locator('#pg-list li').first().textContent(), /글자 크기 허용오차 ±1px/, '적용한 글자 크기 기준이 보이지 않음');
   await page.check('input[name="pg-tolerance"][value="relaxed"]', { force: true });
-  await verdictIs('수정할 결함이 없습니다');
+  await verdictIs('고칠 결함이 없습니다');
 
   // 메인 페이지 돌아와서 베타 신청 모달 동작 + GitHub 이슈 URL 생성 검증
   await page.setViewportSize({ width: 1440, height: 900 });

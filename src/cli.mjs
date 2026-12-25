@@ -4,6 +4,7 @@ import path from 'node:path';
 import { runTripleAudit } from './core/auditor.mjs';
 import { compareAudits, isComparable } from './core/compare.mjs';
 import { renderHtmlReport } from './core/report.mjs';
+import { renderTextSummary } from './core/textSummary.mjs';
 import { toRecord } from './reportStore.mjs';
 
 const USAGE = `사용법: pixelgate --url <구현 화면 주소> [옵션]
@@ -22,6 +23,9 @@ const USAGE = `사용법: pixelgate --url <구현 화면 주소> [옵션]
                        이 심각도 이상의 결함이 있으면 종료 코드 2로 끝납니다.
                        review는 판정 보류가 있을 때도 실패로 처리합니다.
   --help               이 도움말
+
+터미널에서는 결함을 한 건씩 문장으로 보여 줍니다. 출력을 파이프나 파일로 넘기면
+표준 출력에 JSON 요약이 나오고, 문장은 표준 오류로 나옵니다.
 
 종료 코드: 0 정상, 1 실행 오류, 2 --fail-on 기준 미달
 예) pixelgate --spec demo://commerce-detail --url http://127.0.0.1:4173/demo/commerce --fail-on major`;
@@ -101,16 +105,22 @@ async function main() {
   const reportPath = await writeFile(args.out || path.join('reports', `cli-audit-${Date.now()}.html`), renderHtmlReport(audit));
   const jsonPath = args.json ? await writeFile(args.json, JSON.stringify(toRecord(audit), null, 2)) : undefined;
 
-  console.log(JSON.stringify({
-    reportPath,
-    jsonPath,
-    summary: audit.summary,
-    notices: audit.meta.notices,
-    undetermined: audit.undetermined,
-    filteredNoiseCount: audit.filteredNoise.length,
-    issueCount: audit.issues.length,
-    comparison: audit.comparison || undefined
-  }, null, 2));
+  // 터미널에서는 읽을 문장만 보여 줍니다. 파이프나 CI에서는 표준 출력의 JSON을 그대로 지키고 문장은 표준 오류로 보냅니다.
+  const text = renderTextSummary(audit, reportPath);
+  if (process.stdout.isTTY) console.log(text);
+  else {
+    console.error(text);
+    console.log(JSON.stringify({
+      reportPath,
+      jsonPath,
+      summary: audit.summary,
+      notices: audit.meta.notices,
+      undetermined: audit.undetermined,
+      filteredNoiseCount: audit.filteredNoise.length,
+      issueCount: audit.issues.length,
+      comparison: audit.comparison || undefined
+    }, null, 2));
+  }
   if (FAIL_LEVELS[args['fail-on']](audit.summary)) process.exitCode = 2;
 }
 

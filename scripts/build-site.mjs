@@ -2,7 +2,7 @@
  * 배포되는 사이트의 생성물을 저장소의 실제 엔진으로 다시 만듭니다.
  *   site/engine/            체험판이 쓰는 엔진 사본
  *   site/samples/           데모 화면과 실제로 실행한 검수 리포트
- *   site/index.html         sample-prompt 표시 사이의 수정 지시서
+ *   site/index.html         sample-prompt 표시 사이의 수정 지시서와 report-count의 결함 수
  * 엔진이나 데모를 고쳤다면 npm run build:site 로 갱신하세요. verify:site가 사본이 최신인지 확인합니다.
  */
 import fs from 'node:fs/promises';
@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...parts) => path.join(ROOT, ...parts);
 
-const ENGINE_FILES = ['color', 'rules', 'probe', 'demoSpecs'];
+const ENGINE_FILES = ['color', 'plain', 'rules', 'probe', 'demoSpecs'];
 const DEFAULT_PORT = 4173;
+const REPORT_COUNT = /(<span id="report-count">)\d*(<\/span>)/;
 const PROMPT = /(<!-- sample-prompt:start -->)[\s\S]*?(<!-- sample-prompt:end -->)/;
 
 /** 엔진 실행 없이 원본에서 바로 만들 수 있는 사본들입니다. */
@@ -49,8 +50,10 @@ async function build() {
     await fs.writeFile(at('site', 'samples', 'commerce-report.html'), renderHtmlReport(audit), 'utf8');
     const index = at('site', 'index.html');
     const html = await fs.readFile(index, 'utf8');
-    if (!PROMPT.test(html)) throw new Error('site/index.html에서 sample-prompt 표시를 찾지 못했습니다.');
-    await fs.writeFile(index, html.replace(PROMPT, (_, start, end) => start + escapeHtml(audit.aiFixPrompt) + end), 'utf8');
+    if (!PROMPT.test(html) || !REPORT_COUNT.test(html)) throw new Error('site/index.html에서 sample-prompt 또는 report-count 표시를 찾지 못했습니다.');
+    await fs.writeFile(index, html
+      .replace(PROMPT, (_, start, end) => start + escapeHtml(audit.aiFixPrompt) + end)
+      .replace(REPORT_COUNT, (_, start, end) => start + audit.summary.totalIssues + end), 'utf8');
     console.log(JSON.stringify(audit.summary));
   } finally {
     server.close();

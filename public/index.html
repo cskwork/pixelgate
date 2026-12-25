@@ -97,6 +97,7 @@
                   <label class="seg-item"><input type="radio" name="tolerance" value="standard" checked /><span>표준 (±2px)</span></label>
                   <label class="seg-item"><input type="radio" name="tolerance" value="relaxed" /><span>여유 (±4px)</span></label>
                 </div>
+                <p class="quiet-note">글자 크기는 이 값의 절반까지만 넘깁니다.</p>
               </fieldset>
 
               <fieldset class="option-fieldset">
@@ -129,7 +130,10 @@
             <div id="result-empty" class="empty-state">
               <h2>검수 결과가 여기에 표시됩니다</h2>
               <p>데모 시안으로 10초 만에 3중 검수와 1px 오탐 필터링을 바로 확인할 수 있습니다.</p>
-              <button type="button" class="btn-secondary" id="btn-quick-demo">데모 바로 검수하기</button>
+              <div class="header-actions">
+                <button type="button" class="btn-secondary" id="btn-quick-demo">데모 바로 검수하기</button>
+                <a class="btn-secondary" id="btn-last-report" href="#report" hidden>마지막 리포트 열기</a>
+              </div>
             </div>
 
             <div id="result-loading" class="loading-state" hidden>
@@ -156,7 +160,7 @@
               <div class="summary-strip" id="res-summary"></div>
 
               <div class="sub-block">
-                <h3>핵심 수정 대상</h3>
+                <h3 id="res-issues-title">먼저 고칠 결함</h3>
                 <ol class="compact-issues" id="res-issues"></ol>
               </div>
 
@@ -176,22 +180,31 @@
       <section class="view-panel" id="view-report" data-panel="report" hidden>
         <header class="view-header">
           <div class="header-copy">
-            <h1>한글 검수 리포트</h1>
-            <p class="subtitle">클라이언트·PM 공유용 단일 HTML 문서이며 인쇄 버튼으로 바로 PDF 저장할 수 있습니다.</p>
+            <h1>검수 리포트</h1>
+            <p class="subtitle">검수할 때마다 이 PC에 저장됩니다. HTML 파일로 저장하거나 PDF로 인쇄해 공유할 수 있습니다.</p>
           </div>
           <div class="header-actions">
-            <button type="button" class="btn-secondary" id="btn-print-report" disabled>PDF로 인쇄</button>
+            <a class="btn-secondary" id="btn-save-report" download hidden>HTML 저장</a>
+            <button type="button" class="btn-secondary" id="btn-print-report" hidden>PDF로 인쇄</button>
             <button type="button" class="btn-primary" id="btn-back-audit">새 검수 실행</button>
           </div>
         </header>
 
-        <div id="report-empty" class="empty-state">
-          <h2>아직 생성된 리포트가 없습니다</h2>
-          <p>검수 화면에서 데모 또는 실제 주소를 실행하면 한글 검수 리포트가 여기에 열립니다.</p>
+        <div id="report-error" class="inline-error" role="alert" hidden></div>
+
+        <div id="report-empty" class="empty-state" hidden>
+          <h2>아직 저장된 리포트가 없습니다</h2>
+          <p>검수 화면에서 데모나 실제 주소를 검수하면 리포트가 여기에 쌓입니다.</p>
           <button type="button" class="btn-secondary" id="btn-goto-audit">검수 화면으로 이동</button>
         </div>
 
-        <iframe id="report-frame" class="report-frame" title="생성된 픽셀게이트 한글 검수 리포트" hidden></iframe>
+        <div id="report-layout" class="report-layout" hidden>
+          <nav class="report-history" aria-labelledby="history-title">
+            <h2 id="history-title"></h2>
+            <ol id="report-list"></ol>
+          </nav>
+          <iframe id="report-frame" class="report-frame" title="선택한 검수 리포트"></iframe>
+        </div>
       </section>
 
       <!-- 3. 요금 및 유료 베타 도입 화면 -->

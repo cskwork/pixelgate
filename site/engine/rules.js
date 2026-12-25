@@ -6,11 +6,13 @@
  * 판정 보류는 "근거가 부족해 사람이 봐야 하는 항목"입니다. 결함으로 올리지도, 통과로 세지도 않습니다.
  */
 import { colorDistance, toHex } from './color.js';
+import { describeIssue } from './plain.js';
 
+/** 글자 크기는 다른 치수의 절반까지만 넘깁니다. */
 export const TOLERANCE_PRESETS = {
-  strict: { label: '엄격 (±1px)', px: 1, fontPx: 0.5, colorDist: 10 },
-  standard: { label: '표준 권장 (±2px)', px: 2, fontPx: 1, colorDist: 18 },
-  relaxed: { label: '여유 (±4px)', px: 4, fontPx: 2, colorDist: 28 }
+  strict: { label: '엄격 (±1px, 글자 크기 ±0.5px)', px: 1, fontPx: 0.5, colorDist: 10 },
+  standard: { label: '표준 권장 (±2px, 글자 크기 ±1px)', px: 2, fontPx: 1, colorDist: 18 },
+  relaxed: { label: '여유 (±4px, 글자 크기 ±2px)', px: 4, fontPx: 2, colorDist: 28 }
 };
 
 export const VIEWPORT_PRESETS = {
@@ -20,7 +22,7 @@ export const VIEWPORT_PRESETS = {
   1440: { width: 1440, height: 900, label: '데스크톱 1440px' }
 };
 
-const TOUCH_MAX_WIDTH = 768;
+export const TOUCH_MAX_WIDTH = 768;
 const TARGET_AA = 24;
 export const TARGET_COMFORTABLE = 44;
 
@@ -86,6 +88,7 @@ function judgeWordBreak(expected, measured) {
       actual,
       category: '한글 타이포그래피',
       severity: 'major',
+      brokenWord: measured.brokenWord,
       deltaText: measured.brokenWord ? `"${measured.brokenWord}"에서 줄바꿈` : '한글 어절 깨짐 위험'
     };
   }
@@ -117,7 +120,7 @@ function judgePixels(prop, expected, actual, tolerance, interactive) {
   const limit = prop === 'fontSize' ? tolerance.fontPx : tolerance.px;
   if (size === 0) return { verdict: PASS, actual: `${value}px` };
   if (size <= limit) {
-    return { verdict: NOISE, actual: `${value}px`, reason: `${size}px 차이로 허용오차 ±${limit}px 안입니다.` };
+    return { verdict: NOISE, actual: `${value}px`, reason: `${size}px 차이로 ${prop === 'fontSize' ? '글자 크기 ' : ''}허용오차 ±${limit}px 안입니다.` };
   }
   const tooSmallToTap = prop === 'height' && interactive && value < TARGET_COMFORTABLE;
   let severity = 'minor';
@@ -128,6 +131,7 @@ function judgePixels(prop, expected, actual, tolerance, interactive) {
     actual: `${value}px`,
     category: '치수·여백 불일치',
     severity,
+    limitPx: limit,
     deltaText: `${signed(diff)}px`
   };
 }
@@ -224,6 +228,8 @@ export function judgeNodes(measurements, tolerance, viewport = '1280px') {
           severity: result.severity,
           token: node.token,
           deltaText: result.deltaText,
+          limitPx: result.limitPx,
+          brokenWord: result.brokenWord,
           pin: item.rect,
           fixHint: fixHintFor(prop, item.selector, common.expected, result.actual, node.token)
         });
@@ -266,6 +272,7 @@ export function judgeViewport(width, metrics) {
         category: '접근성·터치 타깃',
         severity: t.height < TARGET_AA ? 'major' : 'minor',
         label: `터치 영역 부족 (${t.text || t.selector})`,
+        elementText: t.text || t.selector,
         token: 'a11y/min-target-44',
         selector: t.selector,
         property: 'minHeight',
@@ -289,6 +296,8 @@ export function judgeViewport(width, metrics) {
       category: '한글 타이포그래피',
       severity: b.wordBreak === 'break-all' ? 'major' : 'minor',
       label: `한글 단어 중간 줄바꿈 (${b.text})`,
+      elementText: b.text,
+      brokenWord: b.brokenWord,
       token: 'typo/keep-all',
       selector: b.selector,
       property: 'wordBreak',
@@ -310,6 +319,7 @@ const SEVERITY_RANK = { critical: 0, major: 1, minor: 2 };
 /**
  * 같은 요소의 같은 문제를 가장 심한 실측값 하나로 묶고 심각도순으로 번호를 붙입니다.
  * viewports에는 그 문제가 나온 너비를 모두 남깁니다. 재검수는 이 너비를 모두 다시 재야 해결로 봅니다.
+ * brokenViewports는 그 가운데 단어가 실제로 끊긴 너비입니다.
  * 시안 높이 결함이 같은 요소의 가장 작은 터치 크기까지 이미 말해 주면 터치 크기 결함을 따로 올리지 않습니다.
  */
 export function mergeIssues(issues) {
@@ -327,11 +337,20 @@ export function mergeIssues(issues) {
     const key = onePerElement ? `${issue.property}|${issue.selector}` : i;
     const same = merged.get(key);
     const worst = same && SEVERITY_RANK[same.severity] <= SEVERITY_RANK[issue.severity] ? same : issue;
-    merged.set(key, { ...worst, viewports: [...new Set([...(same?.viewports || []), issue.viewport])] });
+    // 시안 너비에서는 자르는 설정만 있고 다른 너비에서 실제로 끊겼다면, 끊긴 단어와 너비, 그 너비의 그림을 근거로 남깁니다.
+    const broken = [worst, same, issue].find((x) => x?.brokenWord);
+    const evidence = broken && broken !== worst ? { brokenWord: broken.brokenWord, brokenAt: broken.brokenAt || broken.viewport, shot: broken.shot, pin: broken.pin } : {};
+    const brokenViewports = [...new Set([...(same?.brokenViewports || []), ...(issue.brokenWord ? [issue.viewport] : [])])];
+    merged.set(key, {
+      ...worst,
+      ...evidence,
+      ...(brokenViewports.length > 0 && { brokenViewports }),
+      viewports: [...new Set([...(same?.viewports || []), issue.viewport])]
+    });
   }
   return [...merged.values()]
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
-    .map((issue, i) => ({ ...issue, index: i + 1 }));
+    .map((issue, i) => ({ ...issue, index: i + 1, plain: describeIssue(issue) }));
 }
 
 /**
@@ -353,6 +372,8 @@ export function summarize({ issues, filteredNoise, passedSpecs, undetermined, be
 
   return {
     verdict,
+    passedCount: passed,
+    checkedCount: total,
     passRate: total > 0 ? Math.floor((passed / total) * 100) : 0,
     totalIssues: issues.length,
     criticalCount: issues.filter((i) => i.severity === 'critical').length,
