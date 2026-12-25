@@ -328,6 +328,28 @@ h1 {
   outline-offset: 2px;
 }
 
+.seg small { padding-inline-start: 0.25rem; }
+
+/* 시안 조각과 작은 화면용 이름표는 화면을 잘라 보여 줄 때만 나옵니다. */
+.pg-reference, .pg-stage-label { display: none; }
+
+.is-cropped .pg-reference,
+.is-cropped .pg-stage-label { display: block; }
+
+.pg-reference, .pg-stage-label { margin: 0.75rem 0.75rem 0; }
+.pg-reference figcaption, .pg-stage-label { font-size: 0.875rem; font-weight: 700; }
+
+/* 960x640 시안에서 (498, 130)부터 434x330만 보여 줍니다. 실제 화면은 너비 536px을 같은 자리에 보여 주므로(playground.js의 CROP)
+   434/536만 채워야 두 그림의 배율이 같습니다. */
+.pg-reference div {
+  margin-block-start: 0.375rem;
+  margin-inline-start: 52px;
+  inline-size: calc((100% - 52px) * 434 / 536);
+  aspect-ratio: 434 / 330;
+  overflow: hidden;
+}
+.pg-reference img { display: block; inline-size: 221.2%; max-inline-size: none; margin: -29.95% 0 0 -114.75%; }
+
 .pg-stage {
   position: relative;
   margin: 1.25rem;
@@ -389,6 +411,13 @@ h1 {
   padding: 1rem 1.25rem;
   background: var(--bg-canvas);
   border-block-start: 1px solid var(--border-subtle);
+}
+
+.pg-knobs > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
 }
 
 .knob {
@@ -455,6 +484,9 @@ h1 {
 .pg-head h2[data-verdict="fail"] { color: var(--status-destructive); }
 .pg-head h2[data-verdict="pass"] { color: var(--status-success); }
 .pg-head p { margin: 0.25rem 0 0; font-size: 0.9375rem; color: var(--text-secondary); }
+.pg-head #pg-scope { margin-block-start: 0.625rem; font-size: 0.875rem; }
+.pg-head #pg-scope strong { color: var(--text-primary); }
+#pg-more { display: none; }
 .pg-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .pg-list {
@@ -828,33 +860,50 @@ textarea { min-block-size: 6rem; resize: vertical; }
 }
 
 @media (max-width: 44em) {
-  .pg-knobs { grid-template-columns: minmax(0, 1fr); }
-  /* 값을 조절하는 동안에도 판정이 보이도록 화면 아래에 붙여 둡니다. */
-  .pg-result { display: contents; }
-  .pg-head { display: contents; }
-  .pg-presets { padding: 0.75rem 1rem; }
-  .pg-head > [role="status"] {
+  /* 비교 그림, 결함, 조절 막대 순서로 보여 주고, 값을 바꾸는 동안 판정은 위에 붙여 둡니다. */
+  .playground { display: flex; flex-direction: column; margin-block-start: 1.5rem; }
+  .pg-screen, .pg-result, .pg-head { display: contents; }
+  .pg-head > [role="status"] { display: contents; }
+  .pg-head h2 {
     position: sticky;
-    inset-block-end: 0;
-    z-index: 1;
-    padding: 0.625rem 1rem;
+    inset-block-start: 4.25rem;
+    z-index: 2;
+    padding: 0.625rem 1rem 0.25rem;
     background: var(--bg-canvas);
-    border-block: 1px solid var(--border-subtle);
+    font-size: 1.375rem;
   }
-  .pg-head h2 { font-size: 1.25rem; }
-  .pg-list { margin-inline: 1rem; border-block-start: none; }
-  .pg-result > .quiet-note { padding: 1rem; }
-  .pg-bar { padding-inline: 1rem; }
+  .pg-head p#pg-counts { display: none; }
+  .pg-head p#pg-scope { margin: 0 1rem; padding-block-end: 0.75rem; border-block-end: 1px solid var(--border-subtle); }
+  .pg-reference { order: 2; }
+  .pg-stage-label { order: 3; }
+  .pg-stage { order: 4; margin: 0.75rem; min-block-size: 0; }
+  .is-cropped .pg-stage { margin-block-start: 0.375rem; }
+  .pg-list { order: 5; margin-inline: 1rem; max-block-size: none; border-block-end: none; }
+  .playground:not(.is-list-open) .pg-list li:nth-child(n + 4) { display: none; }
+  #pg-more { display: inline-flex; order: 6; margin: 0.25rem 1rem 1rem; }
+  .pg-bar { order: 7; flex-direction: column; border-block: 1px solid var(--border-subtle); padding-inline: 1rem; }
+  .pg-knobs { order: 8; grid-template-columns: minmax(0, 1fr); border-block-start: none; }
+  .pg-presets { order: 9; padding: 0 1rem 1rem; }
+  .pg-presets button { flex: 1; }
   .seg legend { min-inline-size: 4.5rem; margin-inline-end: 0.25rem; }
+  .seg { flex-wrap: wrap; }
+  .seg small { flex-basis: 100%; padding: 0; }
   .seg span { padding-inline: 0.625rem; }
-  .pg-stage { margin: 1rem 0.75rem; }
   .top-nav {
     display: none;
   }
-  .hero-cta .btn-primary,
-  .hero-cta .btn-secondary {
-    inline-size: 100%;
-  }
+  /* 휴대폰에서는 설치할 수 없으므로 리포트가 주 단추입니다. */
+  .hero-copy { gap: 0.75rem; }
+  .hero-cta { gap: 0.5rem; margin-block-start: 1rem; }
+  .hero-cta a { flex: 1 1 auto; min-block-size: 48px; padding-inline: 0.75rem; }
+  .cta-report { order: -1; background: var(--accent); border-color: transparent; color: var(--text-on-accent); }
+  .cta-report:hover { background: var(--accent-hover); }
+  .cta-install { background: var(--bg-subtle); border-color: var(--border-subtle); color: var(--text-primary); }
+  .cta-install:hover { background: var(--bg-active); }
+}
+
+@media (max-width: 22em) {
+  .seg legend { flex-basis: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

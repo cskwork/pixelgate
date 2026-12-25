@@ -78,6 +78,18 @@ describe('검수 API와 기록', () => {
   });
 });
 
+it('리포트의 번호와 설명이 서로 이어지고, 쉬운 문장이 먼저 나온다', async () => {
+  const audit = await (await post({ figmaUrl: 'demo://commerce-detail', targetUrl: `${origin}/demo/commerce`, viewports: [375] })).json();
+  const html = await (await fetch(origin + audit.reportUrl)).text();
+  for (const { index, pin, plain } of audit.issues) {
+    assert.ok(html.includes(`id="issue-${index}"`), `${index}번 설명`);
+    assert.equal(html.includes(`href="#pin-${index}"`), html.includes(`id="pin-${index}"`), `${index}번의 그림 링크`);
+    if (pin) assert.ok(html.includes(`href="#issue-${index}"`), `${index}번 핀`);
+    assert.doesNotMatch(plain.text, /data-qa-id|keep-all/);
+  }
+  assert.match(html, /먼저 고칠 것/);
+});
+
 describe('이전 버전의 저장 파일', () => {
   it('v0.1.0 HTML 리포트와 깨진 기록을 목록에서 구분한다', async () => {
     const old = await fs.mkdtemp(path.join(os.tmpdir(), 'pixelgate-old-'));
@@ -123,6 +135,8 @@ describe('CLI', () => {
     const args = ['--spec', 'demo://commerce-detail', '--url', `${origin}/demo/commerce`, '--viewports', '375', '--out', path.join(dir, 'cli.html')];
     const first = await run(...args, '--json', json, '--fail-on', 'critical');
     assert.equal(first.code, 2, first.stderr);
+    assert.match(first.stderr, /1\. \[치명\] .+/);
+    assert.match(first.stderr, /375px 너비에서 화면이 옆으로 69px 넘칩니다/);
     const second = await run(...args, '--baseline', json);
     assert.equal(second.code, 0, second.stderr);
     const { comparison, issueCount } = JSON.parse(second.stdout);

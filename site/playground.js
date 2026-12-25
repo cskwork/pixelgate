@@ -3,11 +3,16 @@
  */
 import { DEMO_SPECS } from './engine/demoSpecs.js';
 import { createProbe } from './engine/probe.js';
+import { comparisonLine, SEVERITIES } from './engine/plain.js';
 import { judgeNodes, judgeViewport, mergeIssues, TOLERANCE_PRESETS } from './engine/rules.js';
 
 const PIN_SPACE = 26;
 const FRAME_HEIGHT = { 375: 960, 768: 960, 1280: 580 };
-const SEVERITY = { critical: '치명', major: '주요', minor: '참고' };
+/** 좁은 화면에서는 1280px 화면을 통째로 줄이면 읽을 수 없으므로 상품 정보 부분만 크게 보여 줍니다. */
+const NARROW_STAGE = 600;
+const CROP = { x: 604, y: 84, width: 536, height: 358, pins: PIN_SPACE * 2 };
+/** 접어 둔 목록에서 먼저 보여 줄 항목 수 */
+const PREVIEW_COUNT = 3;
 const PRESETS = {
   broken: { title: 28, height: 47, gap: 4, color: '#6D28D9', fixed: false },
   repaired: { title: 24, height: 48, gap: 12, color: '#0066CC', fixed: true }
@@ -55,15 +60,28 @@ export function initPlayground(root) {
   }
 
   function fitStage(width) {
+    const cropped = width === 1280 && stage.clientWidth < NARROW_STAGE;
+    root.classList.toggle('is-cropped', cropped);
+    if (cropped) return placeCanvas({ ...CROP, screenWidth: width, scale: (stage.clientWidth - CROP.pins) / CROP.width, left: CROP.pins });
     const height = FRAME_HEIGHT[width];
     // 좁은 화면에서도 번호가 글자를 가리지 않도록 화면 왼쪽에 번호 자리를 남깁니다.
     const scale = Math.min(1, (stage.clientWidth - PIN_SPACE) / width, 620 / height);
     const left = Math.max(PIN_SPACE, (stage.clientWidth - width * scale) / 2);
-    Object.assign(canvas.style, { width: `${width}px`, height: `${height}px`, transform: `scale(${scale})` });
-    canvas.style.marginInlineStart = `${left}px`;
+    return placeCanvas({ x: 0, y: 0, height, screenWidth: width, scale, left });
+  }
+
+  /** 화면의 (x, y)가 무대의 (left, 0)에 오게 놓습니다. */
+  function placeCanvas({ x, y, height, screenWidth, scale, left }) {
+    const start = left - x * scale;
+    Object.assign(canvas.style, {
+      width: `${screenWidth}px`,
+      height: `${FRAME_HEIGHT[screenWidth]}px`,
+      marginInlineStart: `${start}px`,
+      transform: `scale(${scale}) translateY(${-y}px)`
+    });
     stage.style.blockSize = `${height * scale}px`;
     canvas.style.setProperty('--pin-scale', String(1 / scale));
-    canvas.style.setProperty('--pin-min', `${-left / scale}px`);
+    canvas.style.setProperty('--pin-min', `${-start / scale}px`);
   }
 
   function row(tone, tag, title, detail) {
@@ -71,14 +89,23 @@ export function initPlayground(root) {
   }
 
   function render({ issues, filteredNoise, passedSpecs }) {
-    $('#pg-verdict').textContent = issues.length > 0 ? `수정할 결함 ${issues.length}건` : '수정할 결함이 없습니다';
+    $('#pg-verdict').textContent = issues.length > 0 ? `고칠 결함 ${issues.length}건` : '고칠 결함이 없습니다';
     $('#pg-verdict').dataset.verdict = issues.length > 0 ? 'fail' : 'pass';
-    $('#pg-counts').textContent = `허용오차로 제외 ${filteredNoise.length}건, 시안과 정확히 일치 ${passedSpecs.length}건`;
+    $('#pg-counts').textContent = `작은 차이라서 제외 ${filteredNoise.length}건, 시안과 일치 ${passedSpecs.length}건`;
     list.replaceChildren(
-      ...issues.map((i) => row(i.severity, `${i.index} ${SEVERITY[i.severity]}`, `${i.label} · ${i.propertyLabel}`, `기준 ${i.expected}, 실측 ${i.actual}`)),
-      ...filteredNoise.map((n) => row('noise', '제외', `${n.label} · ${n.propertyLabel}`, `기준 ${n.expected}, 실측 ${n.actual}`))
+      ...issues.map((i) => row(i.severity, `${i.index} ${SEVERITIES[i.severity].label}`, i.plain.text, comparisonLine(i.plain))),
+      ...filteredNoise.map((n) => row('noise', '제외', `${n.label} · ${n.propertyLabel}`, `시안 ${n.expected}, 화면 ${n.actual}`))
     );
+    updateMore();
     renderPins(issues.filter((i) => i.pin));
+  }
+
+  function updateMore() {
+    const more = $('#pg-more');
+    const open = root.classList.contains('is-list-open');
+    more.hidden = list.children.length <= PREVIEW_COUNT;
+    more.textContent = open ? '목록 접기' : `결과 ${list.children.length}개 모두 보기`;
+    more.setAttribute('aria-expanded', String(open));
   }
 
   /** 번호는 글자를 가리지 않게 상자 왼쪽 바깥에 두고, 자리가 없으면 왼쪽 끝에 붙입니다. */
@@ -111,6 +138,8 @@ export function initPlayground(root) {
     const width = Number(picked('pg-width'));
     applyValues(doc);
     fitStage(width);
+    $('#pg-scope-width').textContent = `${width}px`;
+    $('#pg-font-tolerance').textContent = `±${TOLERANCE_PRESETS[picked('pg-tolerance')].fontPx}px`;
     const probe = createProbe(frame.contentWindow);
     const nodes = judgeNodes(
       probe.measureNodes(DEMO_SPECS['commerce-detail'].nodes),
@@ -136,8 +165,12 @@ export function initPlayground(root) {
   root.addEventListener('input', schedule);
   $('#pg-broken').addEventListener('click', () => applyPreset('broken'));
   $('#pg-repaired').addEventListener('click', () => applyPreset('repaired'));
-  // 좁은 화면에서는 노트북 화면이 너무 작게 줄어들므로 모바일 너비로 시작합니다.
-  if (stage.clientWidth < 600) $('input[name="pg-width"][value="375"]').checked = true;
+  $('#pg-more').addEventListener('click', () => {
+    root.classList.toggle('is-list-open');
+    updateMore();
+  });
+  $('#pg-reference-image').src = DEMO_SPECS['commerce-detail'].referenceImageDataUrl;
+  $('#pg-scope').hidden = false;
   new ResizeObserver(schedule).observe(stage);
   frame.addEventListener('load', schedule);
   applyPreset('broken');

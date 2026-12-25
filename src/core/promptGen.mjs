@@ -3,11 +3,7 @@
  * 구조화된 AI 수정 지시서를 생성합니다. (허용오차 안의 차이는 제외)
  */
 
-const SEV_KO = {
-  critical: '치명',
-  major: '주요',
-  minor: '참고'
-};
+import { SEVERITIES } from './plain.mjs';
 
 function reviewLines(undetermined) {
   if (undetermined.length === 0) return [];
@@ -51,11 +47,14 @@ export function generateAiFixPrompt(audit) {
   ];
 
   for (const item of issues) {
-    const sev = SEV_KO[item.severity] || item.severity;
+    const sev = SEVERITIES[item.severity].label;
+    // 실측값을 잰 너비와 단어가 끊긴 너비가 다르면 둘 다 적습니다.
+    const broken = item.brokenAt ? `, ${item.brokenAt}에서 "${item.brokenWord}"로 끊김` : '';
     lines.push(
       `${item.index}. [${sev} / ${item.category}] ${item.label}`,
+      `   - 문제: ${item.plain.text}`,
       `   - 대상 선택자: \`${item.selector}\` (해상도: ${item.viewports.join(', ')})`,
-      `   - 기준값(${item.token}): ${item.expected} → 현재 실측값: ${item.actual} (${item.deltaText})`,
+      `   - 기준값(${item.token}): ${item.expected} → 현재 실측값: ${item.actual} (${item.deltaText}${broken})`,
       `   - 수정 방법: ${item.fixHint}`
     );
   }

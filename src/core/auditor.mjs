@@ -210,6 +210,7 @@ export async function runTripleAudit({
         tolerancePreset: presetId,
         toleranceLabel: tolerance.label,
         viewports: widths,
+        referenceWidth: spec.referenceImageDataUrl ? spec.referenceWidth : null,
         primaryShot: { width: primaryShot.width, height: primaryShot.height },
         notices: spec.notices
       },

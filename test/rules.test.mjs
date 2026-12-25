@@ -187,3 +187,60 @@ it('판정을 보류한 검수를 통과로 안내하지 않는다', () => {
   assert.match(held, /통과로 처리하지 말고/);
   assert.doesNotMatch(held, /검수 통과/);
 });
+
+describe('쉬운 설명', () => {
+  const plainOf = (expected, actual) => mergeIssues(judgeNodes(measured(expected, actual), standard).issues)[0].plain;
+  it('무엇이 얼마나 다른지 코드 없이 말한다', () => {
+    assert.equal(plainOf({ gap: 12 }, { gap: 4 }).text, '제목의 요소 사이 간격이 시안보다 8px 좁습니다.');
+    assert.equal(plainOf({ height: 44 }, { height: 34 }).text, '제목의 높이가 시안보다 10px 낮습니다.');
+    assert.equal(plainOf({ backgroundColor: '#0066CC' }, { backgroundColor: '#6D28D9' }).text, '제목의 배경색이 시안과 다릅니다.');
+    assert.equal(plainOf({ fontWeight: 700 }, { fontWeight: 400 }).text, '제목의 글자가 시안보다 가늡니다.');
+  });
+  it('글자 크기에는 다른 허용오차를 썼다고 밝힌다', () => {
+    assert.equal(plainOf({ fontSize: 24 }, { fontSize: 26 }).limit, '글자 크기 허용오차 ±1px');
+    assert.equal(plainOf({ height: 48 }, { height: 45 }).limit, '허용오차 ±2px');
+    assert.match(judgeNodes(measured({ fontSize: 24 }, { fontSize: 25 }), standard).filteredNoise[0].reason, /글자 크기 허용오차 ±1px/);
+    for (const { label, px, fontPx } of Object.values(TOLERANCE_PRESETS)) assert.ok(label.includes(`(±${px}px, 글자 크기 ±${fontPx}px)`), label);
+  });
+  it('줄바꿈과 터치 크기를 CSS 값이나 선택자 없이 설명한다', () => {
+    const metrics = {
+      overflowPx: 69,
+      clipped: [],
+      smallTargets: [{ selector: '#qty', text: '수량', height: 40, rect: {} }],
+      badHangulWrap: [{ selector: 'p', text: '무료배송 구매 쿠폰', brokenWord: '구 / 매', wordBreak: 'normal', rect: {} }]
+    };
+    const plains = mergeIssues(judgeViewport(375, metrics)).map((i) => i.plain);
+    assert.deepEqual(plains.map((p) => p.text), [
+      '375px 너비에서 화면이 옆으로 69px 넘칩니다.',
+      '"수량"의 누르는 영역이 권장 높이보다 4px 낮습니다.',
+      '"무료배송 구매 쿠폰"의 단어 "구매"가 두 줄로 나뉩니다.'
+    ]);
+    assert.doesNotMatch(JSON.stringify(plains), /keep-all|normal|#qty/);
+  });
+  it('다른 너비에서 실제로 끊긴 단어를 근거로 보여 준다', () => {
+    const [atDesign] = judgeNodes(measured({ wordBreak: 'keep-all' }, { wordBreak: 'break-all' }), standard).issues;
+    const metrics = { overflowPx: 0, clipped: [], smallTargets: [], badHangulWrap: [{ selector: '#title', text: '주전자 세트', brokenWord: '세 / 트', wordBreak: 'break-all', rect: { x: 24, y: 570, width: 300, height: 72 } }] };
+    const [merged] = mergeIssues([atDesign, ...judgeViewport(375, metrics)]);
+    assert.equal(merged.plain.text, '제목의 단어 "세트"가 375px 너비에서 두 줄로 나뉩니다.');
+    // 그림의 번호도 끊기지 않은 시안 너비가 아니라 끊긴 너비로 가야 한다
+    assert.deepEqual([merged.shot, merged.pin.y], ['vp375', 570]);
+    assert.equal(merged.plain.widths, '375px에서 끊김, 1280px에는 자르는 설정만 있음');
+    const prompt = generateAiFixPrompt({ meta: { viewports: [1280, 375] }, summary: {}, issues: [merged], undetermined: [] });
+    assert.match(prompt, /실측값: break-all \(.+, 375px에서 "세 \/ 트"로 끊김\)/);
+    // 재검수 비교가 쓰는 값은 그대로다
+    assert.deepEqual([merged.nodeId, merged.viewport, merged.viewports], ['n1', '1280px', ['1280px', '375px']]);
+  });
+  it('시안 너비에서도 끊겼거나 어디서도 끊기지 않았으면 시안 너비의 그림을 쓴다', () => {
+    const at = (brokenWord) => judgeNodes(measured({ wordBreak: 'keep-all' }, { wordBreak: 'break-all', brokenWord }), standard).issues;
+    const narrow = judgeViewport(375, { overflowPx: 0, clipped: [], smallTargets: [], badHangulWrap: [{ selector: '#title', text: '주전자 세트', brokenWord: '세 / 트', wordBreak: 'break-all', rect: { x: 24, y: 570, width: 300, height: 72 } }] });
+    const [both] = mergeIssues([...at('주 / 전자'), ...narrow]);
+    assert.deepEqual([both.shot, both.pin.y, both.plain.widths], [undefined, 0, '375px, 1280px']);
+    const [none] = mergeIssues(at(null));
+    assert.deepEqual([none.shot, none.pin.y, none.plain.widths], [undefined, 0, '1280px']);
+    assert.match(none.plain.text, /잘릴 수 있습니다/);
+  });
+  it('통과율이 몇 개 중 몇 개인지 함께 준다', () => {
+    const summary = summarize({ issues: [{ severity: 'minor' }], filteredNoise: [{}], passedSpecs: [{}, {}], undetermined: [], behaviorResults: [], viewportCount: 1 });
+    assert.deepEqual([summary.passedCount, summary.checkedCount, summary.passRate], [4, 5, 80]);
+  });
+});

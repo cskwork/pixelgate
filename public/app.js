@@ -7,14 +7,110 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
-function switchView(viewName) {
+/** 주소의 # 뒤가 지금 화면입니다. 새로고침과 뒤로 가기가 그대로 통합니다. 예) #report/audit-1798033558626 */
+function currentRoute() {
+  const [view, id = ''] = location.hash.slice(1).split('/');
+  return $(`[data-panel="${CSS.escape(view)}"]`) ? { view, id } : { view: 'audit', id: '' };
+}
+
+function showRoute() {
+  const { view, id } = currentRoute();
   $$('.view-panel').forEach((panel) => {
-    panel.hidden = panel.dataset.panel !== viewName;
+    panel.hidden = panel.dataset.panel !== view;
   });
   $$('.rail-btn[data-view]').forEach((btn) => {
-    if (btn.dataset.view === viewName) btn.setAttribute('aria-current', 'page');
+    if (btn.dataset.view === view) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
   });
+  if (view === 'report') showReports(id);
+}
+
+const goTo = (route) => { location.hash = route; };
+
+async function fetchAudits() {
+  const res = await fetch('/api/audits');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).audits;
+}
+
+const shortDate = (iso) => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function outcomeOf({ detail, summary }) {
+  if (detail !== 'full') return { text: '요약 없음', cls: '' };
+  if (summary.verdict === 'pass') return { text: '통과', cls: 'is-pass' };
+  if (summary.verdict === 'review') return { text: '확인 필요', cls: 'is-review' };
+  return { text: `결함 ${summary.totalIssues}건`, cls: 'is-fail' };
+}
+
+function historyItem(audit, selected) {
+  const outcome = outcomeOf(audit);
+  const link = document.createElement('a');
+  link.href = `#report/${audit.id}`;
+  if (selected) link.setAttribute('aria-current', 'true');
+  const add = (cls, text) => {
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = text;
+    link.append(span);
+  };
+  add('history-when', shortDate(audit.auditedAt));
+  add(`history-outcome ${outcome.cls}`, outcome.text);
+  add('history-name', audit.meta?.specName || '이전 버전에서 만든 리포트');
+  if (audit.meta) add('history-name', audit.meta.targetUrl);
+  const item = document.createElement('li');
+  item.append(link);
+  return item;
+}
+
+/** 저장된 검수를 모두 보여 줍니다. 고른 리포트가 없으면 가장 최근 것을 엽니다. */
+async function showReports(id) {
+  const errorBox = $('#report-error');
+  errorBox.hidden = true;
+  let audits;
+  try {
+    audits = await fetchAudits();
+  } catch {
+    errorBox.textContent = '저장된 리포트를 불러오지 못했습니다. 픽셀게이트 서버(npm start)가 실행 중인지 확인해 주세요.';
+    errorBox.hidden = false;
+    return;
+  }
+  const now = currentRoute();
+  if (now.view !== 'report' || now.id !== id) return;
+
+  $('#report-empty').hidden = audits.length > 0;
+  $('#report-layout').hidden = audits.length === 0;
+  const open = audits.find((a) => a.id === id) || audits[0];
+  $('#btn-print-report').hidden = !open;
+  $('#btn-save-report').hidden = !open;
+  if (id && open?.id !== id) {
+    errorBox.textContent = '이 주소의 리포트는 지워졌거나 없습니다. 가장 최근 리포트를 대신 열었습니다.';
+    errorBox.hidden = audits.length === 0;
+  }
+  if (!open) return;
+  history.replaceState(null, '', `#report/${open.id}`);
+
+  $('#history-title').textContent = `저장된 검수 ${audits.length}건`;
+  const list = $('#report-list');
+  list.replaceChildren(...audits.map((a) => historyItem(a, a === open)));
+  // scrollIntoView는 화면 전체까지 움직이므로 목록 안에서만 맞춥니다.
+  const selected = list.querySelector('[aria-current]').parentElement;
+  if (selected.offsetTop + selected.offsetHeight > list.scrollTop + list.clientHeight || selected.offsetTop < list.scrollTop) list.scrollTop = selected.offsetTop;
+
+  const save = $('#btn-save-report');
+  save.href = open.reportUrl;
+  save.download = `${open.id}.html`;
+  const frame = $('#report-frame');
+  // src를 바꾸면 뒤로 가기에 빈 단계가 하나 더 생깁니다.
+  if (frame.contentWindow.location.pathname !== open.reportUrl) frame.contentWindow.location.replace(open.reportUrl);
+}
+
+async function offerLastReport() {
+  const [last] = await fetchAudits().catch(() => []);
+  if (!last) return;
+  const link = $('#btn-last-report');
+  link.href = `#report/${last.id}`;
+  link.textContent = `마지막 리포트 열기 (${shortDate(last.auditedAt)})`;
+  link.hidden = false;
 }
 
 async function loadDemos() {
@@ -81,39 +177,34 @@ function renderSummary(data) {
   dl.download = reportId;
 
   $('#res-summary').innerHTML = `
-    <div class="stat"><span class="stat-k">통과율</span><span class="stat-v">${summary.passRate}%</span></div>
-    <div class="stat"><span class="stat-k">수정 필요</span><span class="stat-v ${summary.totalIssues ? 'danger' : ''}">${summary.totalIssues}건 (치명 ${summary.criticalCount})</span></div>
-    <div class="stat"><span class="stat-k">제외한 1px 오탐</span><span class="stat-v">${summary.filteredNoiseCount}건</span></div>
+    <div class="stat"><span class="stat-k">고칠 결함</span><span class="stat-v ${summary.totalIssues ? 'danger' : ''}">${summary.totalIssues}건</span></div>
+    <div class="stat"><span class="stat-k">확인한 항목 가운데 통과</span><span class="stat-v">${summary.checkedCount}개 중 ${summary.passedCount}개</span></div>
+    <div class="stat"><span class="stat-k">버튼·입력 동작 통과</span><span class="stat-v">${summary.behaviorTotalCount}개 중 ${summary.behaviorPassedCount}개</span></div>
+    <div class="stat"><span class="stat-k">작은 차이라서 제외</span><span class="stat-v">${summary.filteredNoiseCount}건</span></div>
     <div class="stat"><span class="stat-k">판정 보류</span><span class="stat-v">${summary.undeterminedCount}건</span></div>
-    <div class="stat"><span class="stat-k">동작 통과</span><span class="stat-v">${summary.behaviorPassedCount}/${summary.behaviorTotalCount}</span></div>
   `;
 
   const sevKo = { critical: '치명', major: '주요', minor: '참고' };
+  $('#res-issues-title').textContent = issues.length > 0 ? '먼저 고칠 결함' : '검수 결과';
   const listEl = $('#res-issues');
   if (!issues || issues.length === 0) {
     listEl.innerHTML = summary.verdict === 'pass'
       ? '<li><strong>비교한 항목이 모두 통과했습니다.</strong></li>'
       : '<li><strong>사람의 확인이 필요합니다.</strong><span class="issue-detail">수정할 결함은 찾지 못했지만 통과로 처리하지 않았습니다. 이유는 전체 리포트의 판정 보류 항목에 있습니다.</span></li>';
   } else {
-    listEl.innerHTML = issues.slice(0, 6).map((item) => `
+    listEl.innerHTML = issues.slice(0, 6).map(({ index, severity, plain }) => `
       <li>
         <div class="issue-line">
-          <span class="sev-pill sev-${item.severity}">${sevKo[item.severity] || '참고'}</span>
-          <strong>#${item.index} ${escapeHtml(item.label)}</strong>
+          <span class="sev-pill sev-${severity}">${index} ${sevKo[severity]}</span>
+          <strong>${escapeHtml(plain.text)}</strong>
         </div>
-        <span class="issue-detail">기준 ${escapeHtml(item.expected)} → 실측 ${escapeHtml(item.actual)} (${escapeHtml(item.viewports.join(', '))})</span>
+        <span class="issue-detail">${escapeHtml(plain.basis)} ${escapeHtml(plain.expected)}${plain.actual ? ` → 화면 ${escapeHtml(plain.actual)}` : ''} (너비 ${escapeHtml(plain.widths)})</span>
       </li>`).join('');
     if (issues.length > 6) listEl.insertAdjacentHTML('beforeend', `<li><span class="issue-detail">나머지 ${issues.length - 6}건은 전체 리포트에 있습니다.</span></li>`);
   }
 
   $('#res-prompt').textContent = aiFixPrompt || '';
 
-  // 리포트 탭 동기화
-  $('#report-empty').hidden = true;
-  const frame = $('#report-frame');
-  frame.src = reportUrl;
-  frame.hidden = false;
-  $('#btn-print-report').disabled = false;
 }
 
 function escapeHtml(str) {
@@ -197,12 +288,9 @@ function bindDialogFocusRestore(dialogEl) {
 
 // Navigation bindings
 $$('.rail-btn[data-view]').forEach((btn) => {
-  btn.addEventListener('click', () => switchView(btn.dataset.view));
+  btn.addEventListener('click', () => goTo(btn.dataset.view));
 });
-$('.brand-mark').addEventListener('click', (e) => {
-  e.preventDefault();
-  switchView('audit');
-});
+window.addEventListener('hashchange', showRoute);
 
 $('#demo-select').addEventListener('change', (e) => {
   if (e.target.value === 'custom') {
@@ -228,9 +316,9 @@ $('#audit-form').addEventListener('keydown', (event) => {
 });
 $('#audit-form').addEventListener('submit', runAudit);
 
-$('#btn-open-full-report').addEventListener('click', () => switchView('report'));
-$('#btn-back-audit').addEventListener('click', () => switchView('audit'));
-$('#btn-goto-audit').addEventListener('click', () => switchView('audit'));
+$('#btn-open-full-report').addEventListener('click', () => goTo(`report/${state.lastResult.id}`));
+$('#btn-back-audit').addEventListener('click', () => goTo('audit'));
+$('#btn-goto-audit').addEventListener('click', () => goTo('audit'));
 $('#btn-print-report').addEventListener('click', () => {
   const frame = $('#report-frame');
   if (frame.contentWindow) frame.contentWindow.print();
@@ -282,3 +370,5 @@ $('#copy-mcp-snippet').addEventListener('click', (e) => {
 });
 
 loadDemos();
+showRoute();
+offerLastReport();

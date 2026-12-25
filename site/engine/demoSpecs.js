@@ -55,6 +55,7 @@ export const DEMO_SPECS = {
     name: '커머스 상품 상세페이지 (피그마 기준 시안 v2.4)',
     sourceUrl: 'demo://commerce-detail',
     defaultTargetPath: '/demo/commerce',
+    referenceWidth: 960,
     referenceImageDataUrl: buildCommerceMockupSvg(),
     figmaComments: [
       '[요소] 바로 구매하기 버튼이 화면에 표시되어야 함',
@@ -65,7 +66,7 @@ export const DEMO_SPECS = {
     nodes: [
       {
         id: '101:12',
-        label: '상품 제목 (Heading)',
+        label: '상품 제목',
         selector: '[data-qa-id="product-title"]',
         token: 'typo/title-lg',
         expected: {
@@ -77,7 +78,7 @@ export const DEMO_SPECS = {
       },
       {
         id: '101:18',
-        label: '판매가 (Price)',
+        label: '판매가',
         selector: '[data-qa-id="product-price"]',
         token: 'typo/price-xl',
         expected: {
@@ -88,7 +89,7 @@ export const DEMO_SPECS = {
       },
       {
         id: '101:24',
-        label: '배송 안내 메타 텍스트',
+        label: '배송 안내 문구',
         selector: '[data-qa-id="delivery-meta"]',
         token: 'typo/body-meta',
         expected: {
@@ -99,7 +100,7 @@ export const DEMO_SPECS = {
       },
       {
         id: '101:30',
-        label: '장바구니·구매 버튼 그룹',
+        label: '장바구니·구매 버튼 묶음',
         selector: '[data-qa-id="cta-group"]',
         token: 'space/cta-gap',
         expected: {
@@ -120,7 +121,7 @@ export const DEMO_SPECS = {
       },
       {
         id: '101:32',
-        label: '바로 구매하기 버튼 (Primary CTA)',
+        label: '바로 구매하기 버튼',
         selector: '[data-qa-id="btn-buy"]',
         token: 'color/accent-primary',
         expected: {
@@ -149,6 +150,7 @@ export const DEMO_SPECS = {
     name: '정산 어드민 대시보드 (피그마 기준 시안 v1.2)',
     sourceUrl: 'demo://admin-dashboard',
     defaultTargetPath: '/demo/admin',
+    referenceWidth: 960,
     referenceImageDataUrl: buildAdminMockupSvg(),
     figmaComments: [
       '[요소] 정산서 내려받기 버튼이 화면에 표시되어야 함',

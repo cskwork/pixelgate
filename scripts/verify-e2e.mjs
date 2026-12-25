@@ -163,7 +163,7 @@ try {
   await page.screenshot({ path: path.join(EVIDENCE_DIR, '05-audit-result-1440.png'), fullPage: false });
 
   const summaryText = await page.locator('#res-summary').textContent();
-  assert.ok(summaryText.includes('제외한 1px 오탐'), '1px 오탐 요약 표시 누락');
+  assert.ok(summaryText.includes('작은 차이라서 제외'), '제외한 차이 요약 표시 누락');
 
   // 전체 리포트 탭 이동 및 리포트 단독 페이지 캡처
   const reportHref = await page.locator('#btn-download-html').getAttribute('href');
@@ -178,6 +178,26 @@ try {
   await reportPage.screenshot({ path: path.join(EVIDENCE_DIR, '07-standalone-report-top.png'), fullPage: false });
   await reportPage.screenshot({ path: path.join(EVIDENCE_DIR, '08-standalone-report-full.png'), fullPage: true });
   await reportPage.close();
+
+  // 새로고침한 뒤에도 방금 만든 리포트가 열리고, 다른 메뉴를 거쳐도 다시 찾을 수 있어야 한다
+  const opensLatest = async (step) => {
+    await page.waitForSelector('#report-list a[aria-current]', { timeout: 5000 });
+    assert.equal(await page.locator('#report-empty').isVisible(), false, `${step}: 저장된 리포트가 없다고 나옴`);
+    await page.waitForFunction((href) => document.querySelector('#report-frame').contentWindow.location.pathname === href, reportHref, { timeout: 5000 });
+  };
+  await page.reload({ waitUntil: 'networkidle' });
+  await opensLatest('새로고침');
+  await page.goto(origin, { waitUntil: 'networkidle' });
+  assert.equal(await page.locator('#btn-last-report').isVisible(), true, '검수 화면에 마지막 리포트 링크가 없음');
+  await page.click('.rail-btn[data-view="report"]');
+  await opensLatest('다시 접속');
+
+  // 그림의 번호를 누르면 설명으로, 설명에서 다시 그림으로 이동해야 한다
+  const report = page.frameLocator('#report-frame');
+  await report.locator('#pin-2').click();
+  await report.locator('#issue-2:target').waitFor({ timeout: 3000 });
+  await report.locator('#issue-2 a[href="#pin-2"]').click();
+  await report.locator('#pin-2:target').waitFor({ timeout: 3000 });
 
   // 요금 탭 + <dialog> 모달 열기/제출/Escape 복원 검증
   await page.click('.rail-btn[data-view="pricing"]');
